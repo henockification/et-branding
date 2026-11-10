@@ -1,12 +1,34 @@
 import { MODULE_KEYS, MODULES, type ModuleKey } from "@et/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import {
+	AlertTriangle,
+	Blocks,
+	Building2,
+	CheckCircle2,
+	ChevronDown,
+	Cpu,
+	Plus,
+	Search,
+	Shield,
+	Users,
+	Wallet,
+} from "lucide-react";
 import { useState } from "react";
+import {
+	EmptyState,
+	Page,
+	PageHeader,
+	Panel,
+	StatCard,
+} from "#/components/page";
 import { InviteLink } from "#/components/people";
+import { Badge as UiBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { Switch } from "#/components/ui/switch";
+import { organizationsQuery } from "#/lib/queries";
 import {
 	adjustModuleCredits,
 	adminWithdrawInvite,
@@ -78,40 +100,126 @@ function AdminConsole() {
 		);
 	}
 
+	const [adding, setAdding] = useState(false);
+	const [search, setSearch] = useState("");
+	const [filter, setFilter] = useState<
+		"all" | "active" | "suspended" | "overdue"
+	>("all");
+	const needle = search.trim().toLowerCase();
+	const shown = workspaces.filter(
+		(w) =>
+			(filter === "all" ||
+				(filter === "overdue" ? w.overdue : w.status === filter)) &&
+			(!needle ||
+				w.name.toLowerCase().includes(needle) ||
+				w.members.some((m) => m.email?.toLowerCase().includes(needle))),
+	);
+
 	return (
-		<main className="page-wrap space-y-brand-12 py-brand-12">
-			<header className="space-y-2">
-				<p className="type-label text-brand">Admin console</p>
-				<h1 className="type-display-l">Workspaces</h1>
-				<p className="type-body text-muted-foreground">
-					{workspaces.length} workspaces · {active.length} active ·{" "}
-					{overdue.length} overdue ·{" "}
-					{revenue.size > 0
-						? [...revenue]
-								.map(([currency, total]) => money(total, currency))
-								.join(" + ")
-						: "no prices set"}{" "}
-					a month · model cost this month ${spend.toFixed(4)}
-				</p>
-			</header>
+		<Page width="wide">
+			<PageHeader
+				icon={Shield}
+				kicker="Admin console"
+				title="Workspaces"
+				description="Every workspace as an account: status, billing, seats and usage."
+				actions={
+					adding ? null : (
+						<Button onClick={() => setAdding(true)}>
+							<Plus aria-hidden /> New workspace
+						</Button>
+					)
+				}
+			/>
 
-			<NewWorkspace />
+			<dl className="grid grid-cols-2 gap-brand-4 lg:grid-cols-5">
+				<StatCard
+					icon={Building2}
+					label="Workspaces"
+					value={workspaces.length}
+				/>
+				<StatCard icon={CheckCircle2} label="Active" value={active.length} />
+				<StatCard icon={AlertTriangle} label="Overdue" value={overdue.length} />
+				<StatCard
+					icon={Wallet}
+					label="Revenue a month"
+					value={
+						<span className="text-lg">
+							{revenue.size > 0
+								? [...revenue]
+										.map(([currency, total]) => money(total, currency))
+										.join(" + ")
+								: "—"}
+						</span>
+					}
+				/>
+				<StatCard
+					icon={Cpu}
+					label="Model cost this month"
+					value={<span className="text-lg">${spend.toFixed(4)}</span>}
+				/>
+			</dl>
 
-			<ul className="space-y-brand-6">
-				{workspaces.map((workspace) => (
-					<WorkspaceCard key={workspace.id} workspace={workspace} />
-				))}
-			</ul>
-		</main>
+			{adding ? <NewWorkspace onClose={() => setAdding(false)} /> : null}
+
+			<div className="flex flex-wrap items-center gap-brand-4">
+				<div className="relative min-w-56 flex-1">
+					<Search
+						className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+						aria-hidden
+					/>
+					<Input
+						value={search}
+						onChange={(event) => setSearch(event.target.value)}
+						placeholder="Search by name or member email"
+						aria-label="Search workspaces"
+						className="pl-9"
+					/>
+				</div>
+				<fieldset className="flex gap-1 rounded-md bg-muted p-1">
+					<legend className="sr-only">Filter workspaces</legend>
+					{(["all", "active", "suspended", "overdue"] as const).map((value) => (
+						<button
+							key={value}
+							type="button"
+							aria-pressed={filter === value}
+							onClick={() => setFilter(value)}
+							className={`h-8 rounded-sm px-3 text-sm font-medium capitalize transition-colors ${
+								filter === value
+									? "bg-card text-foreground shadow-sm"
+									: "text-muted-foreground hover:text-foreground"
+							}`}
+						>
+							{value}
+						</button>
+					))}
+				</fieldset>
+			</div>
+
+			{shown.length === 0 ? (
+				<EmptyState icon={Building2} title="No workspaces match">
+					Try another search or filter.
+				</EmptyState>
+			) : (
+				<ul className="space-y-brand-4">
+					{shown.map((workspace) => (
+						<WorkspaceCard key={workspace.id} workspace={workspace} />
+					))}
+				</ul>
+			)}
+		</Page>
 	);
 }
 
 function useRefresh() {
 	const queryClient = useQueryClient();
-	return () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+	return () => {
+		queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+		// The admin's own workspaces sit in the sidebar too.
+		queryClient.invalidateQueries({ queryKey: organizationsQuery.queryKey });
+	};
 }
 
-function NewWorkspace() {
+function NewWorkspace({ onClose }: { onClose: () => void }) {
 	const refresh = useRefresh();
 	const [kind, setKind] = useState<"client" | "own">("client");
 	const [name, setName] = useState("");
@@ -141,138 +249,150 @@ function NewWorkspace() {
 	});
 
 	return (
-		<section className="space-y-brand-4 rounded-lg border bg-card p-brand-6">
-			<h2 className="type-title">New workspace</h2>
-
-			<div
-				className="flex gap-2"
-				role="radiogroup"
-				aria-label="Whose workspace"
-			>
-				<Button
-					type="button"
-					size="sm"
-					variant={kind === "client" ? "default" : "outline"}
-					aria-pressed={kind === "client"}
-					onClick={() => setKind("client")}
-				>
-					For a client
+		<Panel
+			title="New workspace"
+			actions={
+				<Button variant="ghost" size="sm" onClick={onClose}>
+					Close
 				</Button>
-				<Button
-					type="button"
-					size="sm"
-					variant={kind === "own" ? "default" : "outline"}
-					aria-pressed={kind === "own"}
-					onClick={() => setKind("own")}
+			}
+		>
+			<div className="space-y-brand-4">
+				<div
+					className="flex gap-2"
+					role="radiogroup"
+					aria-label="Whose workspace"
 				>
-					My own
-				</Button>
-			</div>
-			<p className="type-caption text-muted-foreground">
-				{kind === "client"
-					? "The client's owner gets an invite and runs the workspace. You are not a member of it; you manage it from here."
-					: "You are its owner, like any member. Use this for your own brands."}
-			</p>
-
-			<form
-				className="flex flex-wrap items-end gap-brand-4"
-				onSubmit={(event) => {
-					event.preventDefault();
-					create.mutate();
-				}}
-			>
-				<div className="min-w-48 flex-1 space-y-2">
-					<Label htmlFor="ws-name">Name</Label>
-					<Input
-						id="ws-name"
-						required
-						maxLength={80}
-						value={name}
-						placeholder="Bunna Coffee"
-						onChange={(event) => setName(event.target.value)}
-					/>
+					<Button
+						type="button"
+						size="sm"
+						variant={kind === "client" ? "default" : "outline"}
+						aria-pressed={kind === "client"}
+						onClick={() => setKind("client")}
+					>
+						For a client
+					</Button>
+					<Button
+						type="button"
+						size="sm"
+						variant={kind === "own" ? "default" : "outline"}
+						aria-pressed={kind === "own"}
+						onClick={() => setKind("own")}
+					>
+						My own
+					</Button>
 				</div>
-				{kind === "client" ? (
-					<>
-						<div className="min-w-56 flex-1 space-y-2">
-							<Label htmlFor="ws-owner">Client owner's email</Label>
-							<Input
-								id="ws-owner"
-								type="email"
-								required
-								value={ownerEmail}
-								placeholder="owner@client.com"
-								onChange={(event) => setOwnerEmail(event.target.value)}
-							/>
-						</div>
-						<div className="w-28 space-y-2">
-							<Label htmlFor="ws-seats">Seats</Label>
-							<Input
-								id="ws-seats"
-								type="number"
-								min={1}
-								max={500}
-								value={seats}
-								placeholder="No limit"
-								onChange={(event) => setSeats(event.target.value)}
-							/>
-						</div>
-					</>
-				) : null}
-				<fieldset className="space-y-2">
-					<legend className="type-label">Modules</legend>
-					<div className="flex flex-wrap gap-brand-4">
-						{MODULE_KEYS.map((key) => (
-							<label key={key} className="flex items-center gap-2 type-caption">
-								<input
-									type="checkbox"
-									checked={modules.includes(key)}
-									onChange={(event) =>
-										setModules((current) =>
-											event.target.checked
-												? [...current, key]
-												: current.filter((m) => m !== key),
-										)
-									}
-								/>
-								{MODULES[key].label}
-							</label>
-						))}
-					</div>
-				</fieldset>
-				<Button
-					type="submit"
-					disabled={
-						create.isPending ||
-						modules.length === 0 ||
-						!name.trim() ||
-						(kind === "client" && !ownerEmail.trim())
-					}
-				>
-					{create.isPending ? "Creating…" : "Create"}
-				</Button>
-			</form>
-
-			{create.isError ? (
-				<p className="type-caption text-destructive">{create.error.message}</p>
-			) : null}
-			{create.data?.invite ? (
-				<InviteLink
-					url={create.data.invite.url}
-					emailed={create.data.invite.emailed}
-					days={create.data.invite.expiresInDays}
-				/>
-			) : null}
-			{create.data && !create.data.invite ? (
-				<p className="type-caption">
-					Created.{" "}
-					<Link to="/workspace/$orgId" params={{ orgId: create.data.orgId }}>
-						Open it
-					</Link>
-					.
+				<p className="type-caption text-muted-foreground">
+					{kind === "client"
+						? "The client's owner gets an invite and runs the workspace. You are not a member of it; you manage it from here."
+						: "You are its owner, like any member. Use this for your own brands."}
 				</p>
-			) : null}
-		</section>
+
+				<form
+					className="flex flex-wrap items-end gap-brand-4"
+					onSubmit={(event) => {
+						event.preventDefault();
+						create.mutate();
+					}}
+				>
+					<div className="min-w-48 flex-1 space-y-2">
+						<Label htmlFor="ws-name">Name</Label>
+						<Input
+							id="ws-name"
+							required
+							maxLength={80}
+							value={name}
+							placeholder="Bunna Coffee"
+							onChange={(event) => setName(event.target.value)}
+						/>
+					</div>
+					{kind === "client" ? (
+						<>
+							<div className="min-w-56 flex-1 space-y-2">
+								<Label htmlFor="ws-owner">Client owner's email</Label>
+								<Input
+									id="ws-owner"
+									type="email"
+									required
+									value={ownerEmail}
+									placeholder="owner@client.com"
+									onChange={(event) => setOwnerEmail(event.target.value)}
+								/>
+							</div>
+							<div className="w-28 space-y-2">
+								<Label htmlFor="ws-seats">Seats</Label>
+								<Input
+									id="ws-seats"
+									type="number"
+									min={1}
+									max={500}
+									value={seats}
+									placeholder="No limit"
+									onChange={(event) => setSeats(event.target.value)}
+								/>
+							</div>
+						</>
+					) : null}
+					<fieldset className="space-y-2">
+						<legend className="type-label">Modules</legend>
+						<div className="flex flex-wrap gap-brand-4">
+							{MODULE_KEYS.map((key) => (
+								<label
+									key={key}
+									className="flex items-center gap-2 type-caption"
+								>
+									<input
+										type="checkbox"
+										checked={modules.includes(key)}
+										onChange={(event) =>
+											setModules((current) =>
+												event.target.checked
+													? [...current, key]
+													: current.filter((m) => m !== key),
+											)
+										}
+									/>
+									{MODULES[key].label}
+								</label>
+							))}
+						</div>
+					</fieldset>
+					<Button
+						type="submit"
+						disabled={
+							create.isPending ||
+							modules.length === 0 ||
+							!name.trim() ||
+							(kind === "client" && !ownerEmail.trim())
+						}
+					>
+						{create.isPending ? "Creating…" : "Create"}
+					</Button>
+				</form>
+
+				{create.isError ? (
+					<p className="type-caption text-destructive">
+						{create.error.message}
+					</p>
+				) : null}
+				{create.data?.invite ? (
+					<InviteLink
+						url={create.data.invite.url}
+						emailed={create.data.invite.emailed}
+						days={create.data.invite.expiresInDays}
+					/>
+				) : null}
+				{create.data && !create.data.invite ? (
+					<p className="type-caption">
+						Created.{" "}
+						<Link to="/workspace/$orgId" params={{ orgId: create.data.orgId }}>
+							Open it
+						</Link>
+						.
+					</p>
+				) : null}
+			</div>
+		</Panel>
 	);
 }
 
@@ -280,6 +400,11 @@ function WorkspaceCard({ workspace }: { workspace: Workspace }) {
 	const refresh = useRefresh();
 	const suspended = workspace.status === "suspended";
 	const owners = workspace.members.filter((m) => m.role === "owner");
+	const [section, setSection] = useState<"modules" | "billing" | "team" | null>(
+		null,
+	);
+	const toggle = (next: "modules" | "billing" | "team") =>
+		setSection((current) => (current === next ? null : next));
 
 	const status = useMutation({
 		mutationFn: (input: { status: "active" | "suspended"; reason?: string }) =>
@@ -288,9 +413,9 @@ function WorkspaceCard({ workspace }: { workspace: Workspace }) {
 	});
 
 	return (
-		<li className="space-y-brand-4 rounded-lg border bg-card p-brand-6">
+		<li className="space-y-brand-4 rounded-lg border bg-card p-brand-4 sm:p-brand-6">
 			<div className="flex flex-wrap items-start justify-between gap-2">
-				<div className="space-y-1">
+				<div className="space-y-1.5">
 					<h2 className="type-title">
 						{workspace.yours ? (
 							<Link to="/workspace/$orgId" params={{ orgId: workspace.id }}>
@@ -349,7 +474,7 @@ function WorkspaceCard({ workspace }: { workspace: Workspace }) {
 				</p>
 			) : null}
 
-			<dl className="grid gap-x-brand-6 gap-y-1 type-caption sm:grid-cols-4">
+			<dl className="grid grid-cols-2 gap-x-brand-6 gap-y-3 rounded-md bg-muted/40 p-3 type-caption sm:grid-cols-4">
 				<Stat label="Owner">
 					{owners.length > 0
 						? owners.map((o) => o.email ?? o.displayName).join(", ")
@@ -373,18 +498,40 @@ function WorkspaceCard({ workspace }: { workspace: Workspace }) {
 				</Stat>
 			</dl>
 
-			<details>
-				<summary className="type-caption cursor-pointer">
-					Modules ·{" "}
-					{workspace.modules
-						.filter((m) => m.enabled)
-						.map(
-							(m) =>
-								`${MODULES[m.module].label}${MODULES[m.module].metered ? ` (${m.creditsUsed}/${m.monthlyCredits} credits)` : ""}`,
-						)
-						.join(", ") || "none"}
-				</summary>
-				<div className="mt-brand-4 space-y-brand-6">
+			<div className="flex flex-wrap gap-1 border-t pt-3" role="tablist">
+				<SectionTab
+					active={section === "modules"}
+					onClick={() => toggle("modules")}
+					icon={Blocks}
+					label="Modules"
+					detail={
+						workspace.modules
+							.filter((m) => m.enabled)
+							.map(
+								(m) =>
+									`${MODULES[m.module].label}${MODULES[m.module].metered ? ` (${m.creditsUsed}/${m.monthlyCredits})` : ""}`,
+							)
+							.join(", ") || "none"
+					}
+				/>
+				<SectionTab
+					active={section === "billing"}
+					onClick={() => toggle("billing")}
+					icon={Wallet}
+					label="Billing"
+					detail={`${money(workspace.priceMonthly, workspace.currency)}/mo · paid until ${workspace.paidUntil ?? "—"}`}
+				/>
+				<SectionTab
+					active={section === "team"}
+					onClick={() => toggle("team")}
+					icon={Users}
+					label="Team"
+					detail={`${workspace.members.length} people${workspace.invites.length > 0 ? ` · ${workspace.invites.length} invited` : ""}${workspace.teamInvitesEnabled ? "" : " · invites off"}`}
+				/>
+			</div>
+
+			{section === "modules" ? (
+				<div className="grid gap-brand-4 lg:grid-cols-2" role="tabpanel">
 					{workspace.modules.map((m) => (
 						<ModuleForm
 							key={m.module}
@@ -394,26 +541,17 @@ function WorkspaceCard({ workspace }: { workspace: Workspace }) {
 						/>
 					))}
 				</div>
-			</details>
-
-			<details>
-				<summary className="type-caption cursor-pointer">
-					Billing · {money(workspace.priceMonthly, workspace.currency)}/month ·
-					paid until {workspace.paidUntil ?? "—"}
-				</summary>
-				<BillingForm workspace={workspace} onSaved={refresh} />
-			</details>
-
-			<details>
-				<summary className="type-caption cursor-pointer">
-					Team · {workspace.members.length} people
-					{workspace.invites.length > 0
-						? ` · ${workspace.invites.length} invited`
-						: ""}
-					{workspace.teamInvitesEnabled ? "" : " · team invites off"}
-				</summary>
-				<TeamPanel workspace={workspace} onChanged={refresh} />
-			</details>
+			) : null}
+			{section === "billing" ? (
+				<div role="tabpanel">
+					<BillingForm workspace={workspace} onSaved={refresh} />
+				</div>
+			) : null}
+			{section === "team" ? (
+				<div role="tabpanel">
+					<TeamPanel workspace={workspace} onChanged={refresh} />
+				</div>
+			) : null}
 
 			{status.isError ? (
 				<p className="type-caption text-destructive">{status.error.message}</p>
@@ -571,7 +709,7 @@ function ModuleForm({
 
 	return (
 		<form
-			className="grid gap-brand-4 rounded-md border p-brand-4 sm:grid-cols-2"
+			className="grid content-start gap-brand-4 rounded-md border p-brand-4 sm:grid-cols-2"
 			onSubmit={(event) => {
 				event.preventDefault();
 				save.mutate();
@@ -871,8 +1009,46 @@ function Stat({
 	return (
 		<div>
 			<dt className="text-muted-foreground">{label}</dt>
-			<dd>{children}</dd>
+			<dd className="mt-0.5 font-medium break-words">{children}</dd>
 		</div>
+	);
+}
+
+function SectionTab({
+	active,
+	onClick,
+	icon: Icon,
+	label,
+	detail,
+}: {
+	active: boolean;
+	onClick: () => void;
+	icon: typeof Users;
+	label: string;
+	detail: string;
+}) {
+	return (
+		<button
+			type="button"
+			role="tab"
+			aria-selected={active}
+			onClick={onClick}
+			className={`flex min-w-0 max-w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm transition-colors ${
+				active
+					? "bg-brand-wash text-brand-deep dark:text-brand-soft"
+					: "text-muted-foreground hover:bg-accent hover:text-foreground"
+			}`}
+		>
+			<Icon className="size-4 shrink-0" aria-hidden />
+			<span className="font-medium">{label}</span>
+			<span className="hidden truncate text-xs opacity-80 md:inline">
+				{detail}
+			</span>
+			<ChevronDown
+				className={`size-3.5 shrink-0 transition-transform ${active ? "rotate-180" : ""}`}
+				aria-hidden
+			/>
+		</button>
 	);
 }
 
@@ -883,15 +1059,13 @@ function Badge({
 	children: React.ReactNode;
 	tone?: "good" | "bad";
 }) {
-	const colour =
-		tone === "bad"
-			? "border-destructive/40 text-destructive"
-			: tone === "good"
-				? "border-primary/40 text-primary"
-				: "text-muted-foreground";
 	return (
-		<span className={`rounded-full border px-2 py-0.5 type-label ${colour}`}>
+		<UiBadge
+			variant={
+				tone === "bad" ? "destructive" : tone === "good" ? "success" : "outline"
+			}
+		>
 			{children}
-		</span>
+		</UiBadge>
 	);
 }

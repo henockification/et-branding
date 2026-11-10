@@ -20,7 +20,6 @@ import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as DevHealthRouteImport } from './routes/dev/health'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as AuthedContentOrgIdRouteImport } from './routes/_authed/content.$orgId'
-import { Route as AuthedWorkspaceOrgIdRouteImport } from './routes/_authed/workspace.$orgId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiMarketingOpenrouterWebhookRouteImport } from './routes/api/marketing/openrouter-webhook'
 import { Route as ApiMarketingProductsRouteImport } from './routes/api/marketing/products'
@@ -28,6 +27,10 @@ import { Route as ApiMediaItemIdRouteImport } from './routes/api/media/$itemId'
 import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
 import { Route as AuthedMarketingOrgIdIndexRouteImport } from './routes/_authed/marketing.$orgId.index'
 import { Route as AuthedMarketingOrgIdProductIdRouteImport } from './routes/_authed/marketing.$orgId.$productId'
+import { Route as AuthedWorkspaceOrgIdIndexRouteImport } from './routes/_authed/workspace.$orgId.index'
+import { Route as AuthedWorkspaceOrgIdBrandRouteImport } from './routes/_authed/workspace.$orgId.brand'
+import { Route as AuthedWorkspaceOrgIdModulesRouteImport } from './routes/_authed/workspace.$orgId.modules'
+import { Route as AuthedWorkspaceOrgIdTeamRouteImport } from './routes/_authed/workspace.$orgId.team'
 import { Route as ApiMarketingOutputGenerationIdRouteImport } from './routes/api/marketing/output.$generationId'
 import { Route as ApiMarketingPhotoProductIdPhotoIdRouteImport } from './routes/api/marketing/photo.$productId.$photoId'
 
@@ -85,11 +88,6 @@ const AuthedContentOrgIdRoute = AuthedContentOrgIdRouteImport.update({
   path: '/content/$orgId',
   getParentRoute: () => AuthedRoute,
 } as any)
-const AuthedWorkspaceOrgIdRoute = AuthedWorkspaceOrgIdRouteImport.update({
-  id: '/workspace/$orgId',
-  path: '/workspace/$orgId',
-  getParentRoute: () => AuthedRoute,
-} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -128,6 +126,30 @@ const AuthedMarketingOrgIdProductIdRoute =
     path: '/marketing/$orgId/$productId',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedWorkspaceOrgIdIndexRoute =
+  AuthedWorkspaceOrgIdIndexRouteImport.update({
+    id: '/workspace/$orgId/',
+    path: '/workspace/$orgId/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedWorkspaceOrgIdBrandRoute =
+  AuthedWorkspaceOrgIdBrandRouteImport.update({
+    id: '/workspace/$orgId/brand',
+    path: '/workspace/$orgId/brand',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedWorkspaceOrgIdModulesRoute =
+  AuthedWorkspaceOrgIdModulesRouteImport.update({
+    id: '/workspace/$orgId/modules',
+    path: '/workspace/$orgId/modules',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedWorkspaceOrgIdTeamRoute =
+  AuthedWorkspaceOrgIdTeamRouteImport.update({
+    id: '/workspace/$orgId/team',
+    path: '/workspace/$orgId/team',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const ApiMarketingOutputGenerationIdRoute =
   ApiMarketingOutputGenerationIdRouteImport.update({
     id: '/api/marketing/output/$generationId',
@@ -152,15 +174,18 @@ export interface FileRoutesByFullPath {
   '/dev/health': typeof DevHealthRoute
   '/invite/$token': typeof InviteTokenRoute
   '/content/$orgId': typeof AuthedContentOrgIdRoute
-  '/workspace/$orgId': typeof AuthedWorkspaceOrgIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/marketing/openrouter-webhook': typeof ApiMarketingOpenrouterWebhookRoute
   '/api/marketing/products': typeof ApiMarketingProductsRoute
   '/api/media/$itemId': typeof ApiMediaItemIdRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/marketing/$orgId/$productId': typeof AuthedMarketingOrgIdProductIdRoute
+  '/workspace/$orgId/brand': typeof AuthedWorkspaceOrgIdBrandRoute
+  '/workspace/$orgId/modules': typeof AuthedWorkspaceOrgIdModulesRoute
+  '/workspace/$orgId/team': typeof AuthedWorkspaceOrgIdTeamRoute
   '/api/marketing/output/$generationId': typeof ApiMarketingOutputGenerationIdRoute
   '/marketing/$orgId/': typeof AuthedMarketingOrgIdIndexRoute
+  '/workspace/$orgId/': typeof AuthedWorkspaceOrgIdIndexRoute
   '/api/marketing/photo/$productId/$photoId': typeof ApiMarketingPhotoProductIdPhotoIdRoute
 }
 export interface FileRoutesByTo {
@@ -174,15 +199,18 @@ export interface FileRoutesByTo {
   '/dev/health': typeof DevHealthRoute
   '/invite/$token': typeof InviteTokenRoute
   '/content/$orgId': typeof AuthedContentOrgIdRoute
-  '/workspace/$orgId': typeof AuthedWorkspaceOrgIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/marketing/openrouter-webhook': typeof ApiMarketingOpenrouterWebhookRoute
   '/api/marketing/products': typeof ApiMarketingProductsRoute
   '/api/media/$itemId': typeof ApiMediaItemIdRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/marketing/$orgId/$productId': typeof AuthedMarketingOrgIdProductIdRoute
+  '/workspace/$orgId/brand': typeof AuthedWorkspaceOrgIdBrandRoute
+  '/workspace/$orgId/modules': typeof AuthedWorkspaceOrgIdModulesRoute
+  '/workspace/$orgId/team': typeof AuthedWorkspaceOrgIdTeamRoute
   '/api/marketing/output/$generationId': typeof ApiMarketingOutputGenerationIdRoute
   '/marketing/$orgId': typeof AuthedMarketingOrgIdIndexRoute
+  '/workspace/$orgId': typeof AuthedWorkspaceOrgIdIndexRoute
   '/api/marketing/photo/$productId/$photoId': typeof ApiMarketingPhotoProductIdPhotoIdRoute
 }
 export interface FileRoutesById {
@@ -198,15 +226,18 @@ export interface FileRoutesById {
   '/dev/health': typeof DevHealthRoute
   '/invite/$token': typeof InviteTokenRoute
   '/_authed/content/$orgId': typeof AuthedContentOrgIdRoute
-  '/_authed/workspace/$orgId': typeof AuthedWorkspaceOrgIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/marketing/openrouter-webhook': typeof ApiMarketingOpenrouterWebhookRoute
   '/api/marketing/products': typeof ApiMarketingProductsRoute
   '/api/media/$itemId': typeof ApiMediaItemIdRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/_authed/marketing/$orgId/$productId': typeof AuthedMarketingOrgIdProductIdRoute
+  '/_authed/workspace/$orgId/brand': typeof AuthedWorkspaceOrgIdBrandRoute
+  '/_authed/workspace/$orgId/modules': typeof AuthedWorkspaceOrgIdModulesRoute
+  '/_authed/workspace/$orgId/team': typeof AuthedWorkspaceOrgIdTeamRoute
   '/api/marketing/output/$generationId': typeof ApiMarketingOutputGenerationIdRoute
   '/_authed/marketing/$orgId/': typeof AuthedMarketingOrgIdIndexRoute
+  '/_authed/workspace/$orgId/': typeof AuthedWorkspaceOrgIdIndexRoute
   '/api/marketing/photo/$productId/$photoId': typeof ApiMarketingPhotoProductIdPhotoIdRoute
 }
 export interface FileRouteTypes {
@@ -222,15 +253,18 @@ export interface FileRouteTypes {
     | '/dev/health'
     | '/invite/$token'
     | '/content/$orgId'
-    | '/workspace/$orgId'
     | '/api/auth/$'
     | '/api/marketing/openrouter-webhook'
     | '/api/marketing/products'
     | '/api/media/$itemId'
     | '/api/telegram/webhook'
     | '/marketing/$orgId/$productId'
+    | '/workspace/$orgId/brand'
+    | '/workspace/$orgId/modules'
+    | '/workspace/$orgId/team'
     | '/api/marketing/output/$generationId'
     | '/marketing/$orgId/'
+    | '/workspace/$orgId/'
     | '/api/marketing/photo/$productId/$photoId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -244,15 +278,18 @@ export interface FileRouteTypes {
     | '/dev/health'
     | '/invite/$token'
     | '/content/$orgId'
-    | '/workspace/$orgId'
     | '/api/auth/$'
     | '/api/marketing/openrouter-webhook'
     | '/api/marketing/products'
     | '/api/media/$itemId'
     | '/api/telegram/webhook'
     | '/marketing/$orgId/$productId'
+    | '/workspace/$orgId/brand'
+    | '/workspace/$orgId/modules'
+    | '/workspace/$orgId/team'
     | '/api/marketing/output/$generationId'
     | '/marketing/$orgId'
+    | '/workspace/$orgId'
     | '/api/marketing/photo/$productId/$photoId'
   id:
     | '__root__'
@@ -267,15 +304,18 @@ export interface FileRouteTypes {
     | '/dev/health'
     | '/invite/$token'
     | '/_authed/content/$orgId'
-    | '/_authed/workspace/$orgId'
     | '/api/auth/$'
     | '/api/marketing/openrouter-webhook'
     | '/api/marketing/products'
     | '/api/media/$itemId'
     | '/api/telegram/webhook'
     | '/_authed/marketing/$orgId/$productId'
+    | '/_authed/workspace/$orgId/brand'
+    | '/_authed/workspace/$orgId/modules'
+    | '/_authed/workspace/$orgId/team'
     | '/api/marketing/output/$generationId'
     | '/_authed/marketing/$orgId/'
+    | '/_authed/workspace/$orgId/'
     | '/api/marketing/photo/$productId/$photoId'
   fileRoutesById: FileRoutesById
 }
@@ -376,13 +416,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedContentOrgIdRouteImport
       parentRoute: typeof AuthedRoute
     }
-    '/_authed/workspace/$orgId': {
-      id: '/_authed/workspace/$orgId'
-      path: '/workspace/$orgId'
-      fullPath: '/workspace/$orgId'
-      preLoaderRoute: typeof AuthedWorkspaceOrgIdRouteImport
-      parentRoute: typeof AuthedRoute
-    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -432,6 +465,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedMarketingOrgIdProductIdRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/workspace/$orgId/': {
+      id: '/_authed/workspace/$orgId/'
+      path: '/workspace/$orgId'
+      fullPath: '/workspace/$orgId/'
+      preLoaderRoute: typeof AuthedWorkspaceOrgIdIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/workspace/$orgId/brand': {
+      id: '/_authed/workspace/$orgId/brand'
+      path: '/workspace/$orgId/brand'
+      fullPath: '/workspace/$orgId/brand'
+      preLoaderRoute: typeof AuthedWorkspaceOrgIdBrandRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/workspace/$orgId/modules': {
+      id: '/_authed/workspace/$orgId/modules'
+      path: '/workspace/$orgId/modules'
+      fullPath: '/workspace/$orgId/modules'
+      preLoaderRoute: typeof AuthedWorkspaceOrgIdModulesRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/workspace/$orgId/team': {
+      id: '/_authed/workspace/$orgId/team'
+      path: '/workspace/$orgId/team'
+      fullPath: '/workspace/$orgId/team'
+      preLoaderRoute: typeof AuthedWorkspaceOrgIdTeamRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/api/marketing/output/$generationId': {
       id: '/api/marketing/output/$generationId'
       path: '/api/marketing/output/$generationId'
@@ -453,18 +514,24 @@ interface AuthedRouteChildren {
   AuthedAdminRoute: typeof AuthedAdminRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedContentOrgIdRoute: typeof AuthedContentOrgIdRoute
-  AuthedWorkspaceOrgIdRoute: typeof AuthedWorkspaceOrgIdRoute
   AuthedMarketingOrgIdProductIdRoute: typeof AuthedMarketingOrgIdProductIdRoute
+  AuthedWorkspaceOrgIdBrandRoute: typeof AuthedWorkspaceOrgIdBrandRoute
+  AuthedWorkspaceOrgIdModulesRoute: typeof AuthedWorkspaceOrgIdModulesRoute
+  AuthedWorkspaceOrgIdTeamRoute: typeof AuthedWorkspaceOrgIdTeamRoute
   AuthedMarketingOrgIdIndexRoute: typeof AuthedMarketingOrgIdIndexRoute
+  AuthedWorkspaceOrgIdIndexRoute: typeof AuthedWorkspaceOrgIdIndexRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedAdminRoute: AuthedAdminRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedContentOrgIdRoute: AuthedContentOrgIdRoute,
-  AuthedWorkspaceOrgIdRoute: AuthedWorkspaceOrgIdRoute,
   AuthedMarketingOrgIdProductIdRoute: AuthedMarketingOrgIdProductIdRoute,
+  AuthedWorkspaceOrgIdBrandRoute: AuthedWorkspaceOrgIdBrandRoute,
+  AuthedWorkspaceOrgIdModulesRoute: AuthedWorkspaceOrgIdModulesRoute,
+  AuthedWorkspaceOrgIdTeamRoute: AuthedWorkspaceOrgIdTeamRoute,
   AuthedMarketingOrgIdIndexRoute: AuthedMarketingOrgIdIndexRoute,
+  AuthedWorkspaceOrgIdIndexRoute: AuthedWorkspaceOrgIdIndexRoute,
 }
 
 const AuthedRouteWithChildren =

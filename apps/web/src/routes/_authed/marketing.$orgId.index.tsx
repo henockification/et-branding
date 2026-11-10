@@ -5,9 +5,19 @@ import {
 	notFound,
 	useNavigate,
 } from "@tanstack/react-router";
-import { ImagePlus, X } from "lucide-react";
+import {
+	Clapperboard,
+	ImageIcon,
+	ImagePlus,
+	Package,
+	Plus,
+	Sparkles,
+	Upload,
+	X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { CreditsBadge } from "#/components/credits-badge";
+import { EmptyState, Page, PageHeader, Panel } from "#/components/page";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
@@ -41,61 +51,81 @@ function MarketingHome() {
 	});
 	const data = home.data;
 
-	return (
-		<main className="page-wrap max-w-5xl space-y-brand-12 py-brand-12">
-			<header className="space-y-2">
-				<p className="type-label text-brand">Marketing Studio</p>
-				<div className="flex flex-wrap items-end justify-between gap-brand-4">
-					<h1 className="type-display-l">{data.orgName}</h1>
-					<CreditsBadge credits={data.credits} />
-				</div>
-				<p className="type-body max-w-prose text-muted-foreground">
-					Add a product with a few good photos, then turn it into promo images
-					and videos. The product stays exactly as photographed; the scene
-					around it is made for you.
-				</p>
-				<p className="type-caption text-muted-foreground">
-					<Link to="/workspace/$orgId" params={{ orgId }}>
-						brand brain
-					</Link>{" "}
-					· <Link to="/dashboard">workspaces</Link>
-				</p>
-			</header>
+	// Nothing to show yet: open the form instead of an empty gallery.
+	const [adding, setAdding] = useState(data.products.length === 0);
 
-			{data.canEdit ? <NewProduct orgId={orgId} /> : null}
+	return (
+		<Page width="wide">
+			<PageHeader
+				icon={Clapperboard}
+				kicker="Marketing Studio"
+				title="Products"
+				description="Add a product with a few good photos, then turn it into promo images and videos. The product stays exactly as photographed; the scene around it is made for you."
+				actions={
+					<>
+						<CreditsBadge credits={data.credits} />
+						{data.canEdit && !adding ? (
+							<Button onClick={() => setAdding(true)}>
+								<Plus aria-hidden /> New product
+							</Button>
+						) : null}
+					</>
+				}
+			/>
+
+			{data.canEdit && adding ? (
+				<NewProduct
+					orgId={orgId}
+					onCancel={
+						data.products.length > 0 ? () => setAdding(false) : undefined
+					}
+				/>
+			) : null}
 
 			<section className="space-y-brand-4">
-				<h2 className="type-title">Products</h2>
 				{data.products.length === 0 ? (
-					<p className="type-body text-muted-foreground">
-						No products yet.
-						{data.canEdit
-							? " Add one above to make your first promo."
-							: " An owner or approver can add them."}
-					</p>
+					data.canEdit ? null : (
+						<EmptyState icon={Package} title="No products yet">
+							An owner or approver can add them.
+						</EmptyState>
+					)
 				) : (
-					<ul className="grid gap-brand-4 sm:grid-cols-2 lg:grid-cols-3">
+					<ul className="grid gap-brand-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 						{data.products.map((product) => (
 							<li key={product.id}>
 								<Link
 									to="/marketing/$orgId/$productId"
 									params={{ orgId, productId: product.id }}
-									className="block overflow-hidden rounded-lg border bg-card no-underline transition-colors hover:bg-accent"
+									className="group block overflow-hidden rounded-lg border bg-card no-underline transition-all hover:border-brand/40 hover:shadow-md"
 								>
-									{product.photoIds[0] ? (
-										<img
-											src={`/api/marketing/photo/${product.id}/${product.photoIds[0]}`}
-											alt=""
-											loading="lazy"
-											className="aspect-square w-full bg-muted object-cover"
-										/>
-									) : null}
+									<div className="aspect-square overflow-hidden bg-muted">
+										{product.photoIds[0] ? (
+											<img
+												src={`/api/marketing/photo/${product.id}/${product.photoIds[0]}`}
+												alt=""
+												loading="lazy"
+												className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+											/>
+										) : (
+											<div className="flex size-full items-center justify-center text-muted-foreground">
+												<Package className="size-8" aria-hidden />
+											</div>
+										)}
+									</div>
 									<div className="space-y-1 p-brand-4">
-										<h3 className="type-label">{product.name}</h3>
-										<p className="type-caption text-muted-foreground">
-											{product.photoIds.length} photo
-											{product.photoIds.length === 1 ? "" : "s"} ·{" "}
-											{product.promos} promo{product.promos === 1 ? "" : "s"}
+										<h3 className="truncate text-sm font-semibold text-foreground">
+											{product.name}
+										</h3>
+										<p className="flex items-center gap-3 type-caption text-muted-foreground">
+											<span className="inline-flex items-center gap-1">
+												<ImageIcon className="size-3.5" aria-hidden />
+												{product.photoIds.length} photo
+												{product.photoIds.length === 1 ? "" : "s"}
+											</span>
+											<span className="inline-flex items-center gap-1">
+												<Sparkles className="size-3.5" aria-hidden />
+												{product.promos} promo{product.promos === 1 ? "" : "s"}
+											</span>
 										</p>
 									</div>
 								</Link>
@@ -104,11 +134,17 @@ function MarketingHome() {
 					</ul>
 				)}
 			</section>
-		</main>
+		</Page>
 	);
 }
 
-function NewProduct({ orgId }: { orgId: string }) {
+function NewProduct({
+	orgId,
+	onCancel,
+}: {
+	orgId: string;
+	onCancel?: () => void;
+}) {
 	const navigate = useNavigate();
 	const [name, setName] = useState("");
 	const [notes, setNotes] = useState("");
@@ -171,8 +207,17 @@ function NewProduct({ orgId }: { orgId: string }) {
 	}
 
 	return (
-		<section className="space-y-brand-4 rounded-lg border bg-card p-brand-6">
-			<h2 className="type-title">New product</h2>
+		<Panel
+			title="New product"
+			description="A name and at least one clear photo is all it takes."
+			actions={
+				onCancel ? (
+					<Button variant="ghost" size="sm" onClick={onCancel}>
+						Cancel
+					</Button>
+				) : null
+			}
+		>
 			<form
 				className="space-y-brand-4"
 				onSubmit={(event) => {
@@ -181,7 +226,7 @@ function NewProduct({ orgId }: { orgId: string }) {
 				}}
 			>
 				<div className="grid gap-brand-4 sm:grid-cols-2">
-					<div className="space-y-2">
+					<div className="space-y-1.5">
 						<Label htmlFor="product-name">Name</Label>
 						<Input
 							id="product-name"
@@ -192,7 +237,7 @@ function NewProduct({ orgId }: { orgId: string }) {
 							onChange={(event) => setName(event.target.value)}
 						/>
 					</div>
-					<div className="space-y-2">
+					<div className="space-y-1.5">
 						<Label htmlFor="product-notes">About it (optional)</Label>
 						<Textarea
 							id="product-notes"
@@ -261,6 +306,7 @@ function NewProduct({ orgId }: { orgId: string }) {
 						type="submit"
 						disabled={pending || !name.trim() || files.length === 0}
 					>
+						<Upload aria-hidden />
 						{pending ? "Uploading…" : "Add product"}
 					</Button>
 					{error ? (
@@ -268,6 +314,6 @@ function NewProduct({ orgId }: { orgId: string }) {
 					) : null}
 				</div>
 			</form>
-		</section>
+		</Panel>
 	);
 }

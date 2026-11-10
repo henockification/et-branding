@@ -16,10 +16,14 @@ export {
 export { formatRef, parseRef, type RefKind } from "./edit-ref.ts";
 export {
 	createInviteToken,
+	createLinkToken,
 	INVITE_TTL_MINUTES,
 	type InviteResult,
 	inviteLink,
+	LINK_TTL_MINUTES,
+	type LinkResult,
 	verifyInviteToken,
+	verifyLinkToken,
 } from "./invite.ts";
 export {
 	KEYBOARD_ACTIONS,

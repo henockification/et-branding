@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
+import { Check, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
@@ -127,6 +128,7 @@ export function DraftActions({
 						disabled={busy}
 						onClick={() => decide.mutate("approved")}
 					>
+						<Check aria-hidden />
 						{decide.isPending ? "Approving…" : "Approve"}
 					</Button>
 				) : null}
@@ -140,7 +142,7 @@ export function DraftActions({
 							setMode("editing");
 						}}
 					>
-						Edit
+						<Pencil aria-hidden /> Edit
 					</Button>
 				) : null}
 				{status === "draft" ? (
@@ -150,7 +152,7 @@ export function DraftActions({
 						disabled={busy}
 						onClick={() => setMode("rejecting")}
 					>
-						Reject
+						<X aria-hidden /> Reject
 					</Button>
 				) : null}
 			</div>

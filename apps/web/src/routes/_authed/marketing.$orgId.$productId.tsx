@@ -20,12 +20,15 @@ import {
 	notFound,
 	useNavigate,
 } from "@tanstack/react-router";
-import { Download } from "lucide-react";
+import { ArrowLeft, Download, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { CreditsBadge } from "#/components/credits-badge";
+import { EmptyState, Page, PageHeader, Panel } from "#/components/page";
+import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Label } from "#/components/ui/label";
 import { Textarea } from "#/components/ui/textarea";
+import { organizationsQuery } from "#/lib/queries";
 import {
 	deleteProduct,
 	fetchProduct,
@@ -72,79 +75,91 @@ function ProductPage() {
 	const [script, setScript] = useState("");
 
 	return (
-		<main className="page-wrap max-w-5xl space-y-brand-12 py-brand-12">
-			<header className="space-y-2">
-				<p className="type-label text-brand">Marketing Studio</p>
-				<div className="flex flex-wrap items-end justify-between gap-brand-4">
-					<h1 className="type-display-l">{data.product.name}</h1>
-					<CreditsBadge credits={data.credits} />
-				</div>
-				{data.product.notes ? (
-					<p className="type-body max-w-prose text-muted-foreground">
-						{data.product.notes}
-					</p>
-				) : null}
-				<p className="type-caption text-muted-foreground">
+		<Page width="wide">
+			<div>
+				<Button asChild variant="ghost" size="sm" className="-ml-2.5">
 					<Link to="/marketing/$orgId" params={{ orgId }}>
-						all products
-					</Link>{" "}
-					· <Link to="/dashboard">workspaces</Link>
-				</p>
-			</header>
+						<ArrowLeft aria-hidden /> All products
+					</Link>
+				</Button>
+			</div>
 
-			<ul className="flex flex-wrap gap-2">
+			<PageHeader
+				kicker="Marketing Studio"
+				title={data.product.name}
+				description={data.product.notes || undefined}
+				actions={<CreditsBadge credits={data.credits} />}
+			/>
+
+			<ul className="flex gap-2 overflow-x-auto pb-1">
 				{data.product.photoIds.map((photoId) => (
-					<li key={photoId}>
+					<li key={photoId} className="shrink-0">
 						<img
 							src={`/api/marketing/photo/${productId}/${photoId}`}
 							alt={data.product.name}
-							className="size-28 rounded-md bg-muted object-cover"
+							className="size-24 rounded-md border bg-muted object-cover sm:size-28"
 						/>
 					</li>
 				))}
 			</ul>
 
-			{data.canEdit ? (
-				<CreatePromo
-					orgId={orgId}
-					productId={productId}
-					remaining={data.credits?.remaining ?? 0}
-					providerReady={data.providerReady}
-					voiceReady={data.voiceReady}
-					script={script}
-					onScriptChange={setScript}
-				/>
-			) : null}
+			<div
+				className={`grid gap-brand-6 ${data.canEdit ? "lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]" : ""}`}
+			>
+				{data.canEdit ? (
+					<div className="space-y-brand-6">
+						<CreatePromo
+							orgId={orgId}
+							productId={productId}
+							remaining={data.credits?.remaining ?? 0}
+							providerReady={data.providerReady}
+							voiceReady={data.voiceReady}
+							script={script}
+							onScriptChange={setScript}
+						/>
+						<DeleteProduct orgId={orgId} productId={productId} />
+					</div>
+				) : null}
 
-			<section className="space-y-brand-4">
-				<h2 className="type-title">Promos</h2>
-				{data.generations.length === 0 ? (
-					<p className="type-body text-muted-foreground">Nothing made yet.</p>
-				) : (
-					<ul className="grid gap-brand-6 md:grid-cols-2">
-						{data.generations.map((promo) => (
-							<PromoCard
-								key={promo.id}
-								promo={promo}
-								productName={data.product.name}
-								onReuseScript={
-									data.canEdit
-										? (text) => {
-												setScript(text);
-												window.scrollTo({ top: 0, behavior: "smooth" });
-											}
-										: undefined
-								}
-							/>
-						))}
-					</ul>
-				)}
-			</section>
-
-			{data.canEdit ? (
-				<DeleteProduct orgId={orgId} productId={productId} />
-			) : null}
-		</main>
+				<section className="min-w-0 space-y-brand-4">
+					<div className="flex items-center justify-between gap-2">
+						<h2 className="type-title">Promos</h2>
+						{data.generations.length > 0 ? (
+							<span className="type-caption text-muted-foreground">
+								{data.generations.length} made
+							</span>
+						) : null}
+					</div>
+					{data.generations.length === 0 ? (
+						<EmptyState icon={Sparkles} title="Nothing made yet">
+							{data.canEdit
+								? "Pick what to make and press Make it. Your first promo appears here."
+								: "Promos made from this product appear here."}
+						</EmptyState>
+					) : (
+						<ul
+							className={`grid gap-brand-4 md:grid-cols-2 ${data.canEdit ? "" : "xl:grid-cols-3"}`}
+						>
+							{data.generations.map((promo) => (
+								<PromoCard
+									key={promo.id}
+									promo={promo}
+									productName={data.product.name}
+									onReuseScript={
+										data.canEdit
+											? (text) => {
+													setScript(text);
+													window.scrollTo({ top: 0, behavior: "smooth" });
+												}
+											: undefined
+									}
+								/>
+							))}
+						</ul>
+					)}
+				</section>
+			</div>
+		</Page>
 	);
 }
 
@@ -163,27 +178,28 @@ function Choice<T extends string | number>({
 	render?: (value: T) => string;
 }) {
 	return (
-		<div className="space-y-2">
-			<p className="type-label">{label}</p>
-			<div
-				className="flex flex-wrap gap-2"
-				role="radiogroup"
-				aria-label={label}
-			>
+		<div className="space-y-1.5">
+			<p className="text-sm font-medium" aria-hidden>
+				{label}
+			</p>
+			<fieldset className="flex flex-wrap gap-1 rounded-md bg-muted p-1">
+				<legend className="sr-only">{label}</legend>
 				{options.map((option) => (
-					<Button
+					<button
 						key={String(option)}
 						type="button"
-						size="sm"
-						variant={option === value ? "default" : "outline"}
-						role="radio"
-						aria-checked={option === value}
+						aria-pressed={option === value}
 						onClick={() => onChange(option)}
+						className={`h-8 flex-1 rounded-sm px-3 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 ${
+							option === value
+								? "bg-card text-foreground shadow-sm"
+								: "text-muted-foreground hover:text-foreground"
+						}`}
 					>
 						{render(option)}
-					</Button>
+					</button>
 				))}
-			</div>
+			</fieldset>
 		</div>
 	);
 }
@@ -248,18 +264,23 @@ function CreatePromo({
 						kind === "video_voice" && script.trim() ? script.trim() : undefined,
 				},
 			}),
-		onSuccess: () =>
+		onSuccess: () => {
 			queryClient.invalidateQueries({
 				queryKey: ["marketing-product", orgId, productId],
-			}),
+			});
+			// Credits were spent: the sidebar and the studio show the balance.
+			queryClient.invalidateQueries({ queryKey: organizationsQuery.queryKey });
+			queryClient.invalidateQueries({ queryKey: ["marketing-home", orgId] });
+		},
 	});
 
 	return (
-		<section className="space-y-brand-6 rounded-lg border bg-card p-brand-6">
-			<h2 className="type-title">Create a promo</h2>
-
+		<Panel
+			title="Create a promo"
+			description="Each promo spends credits from this month's allowance."
+		>
 			{providerReady ? null : (
-				<p className="type-caption text-destructive">
+				<p className="mb-brand-4 rounded-md bg-destructive/10 p-3 type-caption text-destructive">
 					Promo generation is not switched on yet. Check back soon.
 				</p>
 			)}
@@ -295,13 +316,13 @@ function CreatePromo({
 				) : null}
 
 				{kind === "video_voice" ? (
-					<div className="grid gap-brand-4 sm:grid-cols-2">
-						<p className="type-caption text-muted-foreground sm:col-span-2">
+					<div className="grid gap-brand-4 rounded-md border border-dashed p-3">
+						<p className="type-caption text-muted-foreground">
 							The video speaks your voiceover in the voice you pick, and you
 							also get the voiceover on its own as an MP3.
 						</p>
 						{languages.length > 1 ? (
-							<div className="sm:col-span-2">
+							<div>
 								<Choice
 									label="Voiceover language"
 									options={languages}
@@ -319,7 +340,7 @@ function CreatePromo({
 							<Label htmlFor="promo-voice">Voice</Label>
 							<select
 								id="promo-voice"
-								className="h-9 w-full rounded-md border border-input bg-transparent px-3 type-caption"
+								className="h-9 w-full rounded-md border border-input bg-card px-3 type-caption"
 								value={voiceId}
 								onChange={(event) => setVoiceId(event.target.value)}
 							>
@@ -380,6 +401,7 @@ function CreatePromo({
 						type="submit"
 						disabled={start.isPending || !providerReady || cost > remaining}
 					>
+						<Sparkles aria-hidden />
 						{start.isPending
 							? "Making it…"
 							: `Make it · ${cost} credit${cost === 1 ? "" : "s"}`}
@@ -408,7 +430,7 @@ function CreatePromo({
 					) : null}
 				</div>
 			</form>
-		</section>
+		</Panel>
 	);
 }
 
@@ -446,13 +468,26 @@ function PromoCard({
 	const isVideo = promo.outputMime?.startsWith("video/");
 
 	return (
-		<li className="space-y-brand-4 rounded-lg border bg-card p-brand-4">
+		<li className="flex flex-col gap-3 rounded-lg border bg-card p-3">
 			<div className="flex flex-wrap items-center justify-between gap-2 type-caption">
-				<span className="type-label">
-					{PROMO_KIND_LABELS[promo.kind]} · {promo.settings.aspectRatio}
-					{promo.settings.durationSecs
-						? ` · ${promo.settings.durationSecs}s`
-						: ""}
+				<span className="flex flex-wrap items-center gap-1.5">
+					<Badge
+						variant={
+							promo.status === "failed"
+								? "destructive"
+								: promo.status === "completed"
+									? "secondary"
+									: "outline"
+						}
+					>
+						{PROMO_KIND_LABELS[promo.kind]}
+					</Badge>
+					<span className="text-muted-foreground">
+						{promo.settings.aspectRatio}
+						{promo.settings.durationSecs
+							? ` · ${promo.settings.durationSecs}s`
+							: ""}
+					</span>
 				</span>
 				<span className="text-muted-foreground">
 					{new Date(promo.createdAt).toLocaleString()}
@@ -533,7 +568,7 @@ function PromoCard({
 				</blockquote>
 			) : null}
 
-			<div className="flex flex-wrap items-center gap-2">
+			<div className="mt-auto flex flex-wrap items-center gap-2 border-t pt-3">
 				{promo.status === "completed" ? (
 					<Button asChild size="sm" variant="secondary">
 						<a href={`${src}?download=1`}>
@@ -581,10 +616,15 @@ function DeleteProduct({
 	});
 
 	return (
-		<section className="border-t pt-brand-6">
+		<section className="rounded-lg border border-destructive/30 p-brand-4">
+			<p className="text-sm font-medium">Delete this product</p>
+			<p className="mb-3 type-caption text-muted-foreground">
+				Removes its photos and every promo made from it.
+			</p>
 			<Button
-				variant="destructive"
+				variant="outline"
 				size="sm"
+				className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
 				disabled={remove.isPending}
 				onClick={() => {
 					if (
@@ -596,7 +636,7 @@ function DeleteProduct({
 					}
 				}}
 			>
-				Delete product
+				<Trash2 aria-hidden /> Delete product
 			</Button>
 			{remove.isError ? (
 				<p className="mt-2 type-caption text-destructive">

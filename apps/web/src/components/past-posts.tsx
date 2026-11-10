@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MessagesSquare, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { EmptyState, Panel } from "#/components/page";
+import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Label } from "#/components/ui/label";
 import { Textarea } from "#/components/ui/textarea";
@@ -48,63 +51,70 @@ export function PastPosts({ orgId }: { orgId: string }) {
 
 	return (
 		<section id="past-posts" className="space-y-brand-6">
-			<header className="space-y-2">
-				<h2 className="type-title">Past posts</h2>
-				<p className="type-caption text-muted-foreground">
-					{list.length} of {limit}. The agents match their rhythm and register
-					on every draft. Around 30 good ones gives them a real feel for the
-					voice. You can also forward posts to the Telegram bot.
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<p className="type-caption max-w-prose text-muted-foreground">
+					The agents match the rhythm and register of these posts on every
+					draft. Around 30 good ones gives them a real feel for the voice. You
+					can also forward posts to the Telegram bot.
 				</p>
-			</header>
+				<Badge variant="outline">
+					{list.length} / {limit}
+				</Badge>
+			</div>
 
 			{canEdit ? (
-				<form
-					className="space-y-2"
-					onSubmit={(event) => {
-						event.preventDefault();
-						if (!tooShort) add.mutate();
-					}}
-				>
-					<Label htmlFor="past-post">Add a post that sounds like you</Label>
-					<Textarea
-						id="past-post"
-						rows={4}
-						value={content}
-						placeholder="Paste a post you were happy with…"
-						onChange={(event) => setContent(event.target.value)}
-					/>
-					<div className="flex items-center gap-brand-4">
-						<Button type="submit" disabled={add.isPending || tooShort}>
-							{add.isPending ? "Adding…" : "Add to the brain"}
-						</Button>
-						{content.trim() && tooShort ? (
-							<span className="type-caption text-muted-foreground">
-								At least {MIN_LENGTH} characters.
-							</span>
-						) : null}
-						{add.isError ? (
-							<span className="type-caption text-destructive">
-								{add.error.message}
-							</span>
-						) : null}
-					</div>
-				</form>
+				<Panel title="Add a post that sounds like you">
+					<form
+						className="space-y-3"
+						onSubmit={(event) => {
+							event.preventDefault();
+							if (!tooShort) add.mutate();
+						}}
+					>
+						<Label htmlFor="past-post" className="sr-only">
+							Past post
+						</Label>
+						<Textarea
+							id="past-post"
+							rows={4}
+							value={content}
+							placeholder="Paste a post you were happy with…"
+							onChange={(event) => setContent(event.target.value)}
+						/>
+						<div className="flex flex-wrap items-center gap-brand-4">
+							<Button type="submit" disabled={add.isPending || tooShort}>
+								<Plus aria-hidden />
+								{add.isPending ? "Adding…" : "Add to the brain"}
+							</Button>
+							{content.trim() && tooShort ? (
+								<span className="type-caption text-muted-foreground">
+									At least {MIN_LENGTH} characters.
+								</span>
+							) : null}
+							{add.isError ? (
+								<span className="type-caption text-destructive">
+									{add.error.message}
+								</span>
+							) : null}
+						</div>
+					</form>
+				</Panel>
 			) : null}
 
 			{list.length === 0 ? (
-				<p className="type-body text-muted-foreground">
-					Nothing yet — the agents are writing from the brand profile alone.
-				</p>
+				<EmptyState icon={MessagesSquare} title="No past posts yet">
+					The agents are writing from the brand profile alone.
+				</EmptyState>
 			) : (
 				<ul className="space-y-brand-4">
 					{list.map((post) => (
 						<li key={post.id} className="rounded-lg border bg-card p-brand-4">
 							<p className="type-body whitespace-pre-wrap">{post.content}</p>
-							<div className="mt-2 flex items-center justify-between gap-2">
+							<div className="mt-3 flex items-center justify-between gap-2 border-t pt-3">
 								<span className="type-caption text-muted-foreground">
 									{post.source?.startsWith("telegram")
-										? "from Telegram"
-										: "added here"}{" "}
+										? "From Telegram"
+										: "Added here"}{" "}
 									· {new Date(post.createdAt).toLocaleDateString()}
 								</span>
 								{canEdit ? (
@@ -118,7 +128,7 @@ export function PastPosts({ orgId }: { orgId: string }) {
 											}
 										}}
 									>
-										Remove
+										<Trash2 aria-hidden /> Remove
 									</Button>
 								) : null}
 							</div>

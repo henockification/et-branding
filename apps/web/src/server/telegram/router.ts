@@ -27,6 +27,7 @@ import {
 	type TelegramUpdate,
 	truncateForTelegram,
 	verifyInviteToken,
+	verifyLinkToken,
 } from "@et/telegram";
 import { seatUsage } from "#/server/invite-core";
 import { capturePastPost, describeBrain } from "#/server/telegram/capture";
@@ -565,10 +566,32 @@ async function handleStart(input: {
 			chatId: input.chatId,
 			text: existing
 				? `You are linked to <b>${escapeHtml(existing.orgName)}</b>. Tell me what to write, or tap a button.`
-				: "Welcome. This chat is not linked to a workspace yet — open the invite link your admin sent you.",
+				: "Welcome. This chat is not linked to a workspace yet. If you use the web app, open Team and tap Connect Telegram. Otherwise, open the invite link your admin sent you.",
 			// The keyboard is chat-level and sticks around; sending it here means
 			// nobody has to discover a command to get started.
 			...(existing ? { replyMarkup: MAIN_KEYBOARD } : {}),
+		});
+		return;
+	}
+
+	// A personal link from the web: this account belongs to an existing member.
+	const personal = await verifyLinkToken(input.argument, inviteSecret());
+	if (personal.ok || personal.reason !== "malformed") {
+		if (!personal.ok) {
+			await telegram.sendMessage({
+				chatId: input.chatId,
+				text:
+					personal.reason === "expired"
+						? "That link has expired. Open a fresh one from the Team page on the web."
+						: "That link is not valid. Open a fresh one from the Team page on the web.",
+			});
+			return;
+		}
+		await connectMember({
+			chatId: input.chatId,
+			telegramUserId: input.from.id,
+			memberId: personal.memberId,
+			existing,
 		});
 		return;
 	}
@@ -631,6 +654,114 @@ async function handleStart(input: {
 	await telegram.sendMessage({
 		chatId: input.chatId,
 		text: `Linked to <b>${escapeHtml(org?.name ?? "your workspace")}</b>. Tell me what to write, or tap a button below.`,
+		replyMarkup: MAIN_KEYBOARD,
+	});
+}
+
+/**
+ * Connects this Telegram account to an existing member — the web user who
+ * asked for the link — so the bot sees them with their own role.
+ *
+ * People who joined through the team-wide invite before connecting have a
+ * second, Telegram-only row in the same workspace. That row is folded into the
+ * real one: its reviews move over and it is removed, freeing its seat. A row
+ * that belongs to another web account, or to another workspace, is never
+ * touched.
+ */
+async function connectMember(input: {
+	chatId: number;
+	telegramUserId: number;
+	memberId: string;
+	existing: Member | null;
+}): Promise<void> {
+	const db = getDb();
+
+	const [target] = await db
+		.select({
+			id: orgMember.id,
+			orgId: orgMember.orgId,
+			userId: orgMember.userId,
+			orgName: organization.name,
+			status: organization.status,
+		})
+		.from(orgMember)
+		.innerJoin(organization, eq(organization.id, orgMember.orgId))
+		.where(eq(orgMember.id, input.memberId))
+		.limit(1);
+
+	if (!target?.userId) {
+		await tell(
+			input.chatId,
+			"That link no longer matches anyone. Open a fresh one from the Team page on the web.",
+		);
+		return;
+	}
+
+	if (target.status !== "active") {
+		await tell(
+			input.chatId,
+			`<b>${escapeHtml(target.orgName)}</b> is suspended at the moment, so I cannot connect you.`,
+		);
+		return;
+	}
+
+	const { existing } = input;
+	const telegramUserId = String(input.telegramUserId);
+
+	if (existing?.memberId === target.id) {
+		await getTelegram().sendMessage({
+			chatId: input.chatId,
+			text: `You are already connected to <b>${escapeHtml(target.orgName)}</b>.`,
+			replyMarkup: MAIN_KEYBOARD,
+		});
+		return;
+	}
+
+	if (existing) {
+		if (existing.orgId !== target.orgId) {
+			await tell(
+				input.chatId,
+				`This Telegram account is already linked to <b>${escapeHtml(existing.orgName)}</b>. Ask an admin to move you.`,
+			);
+			return;
+		}
+
+		const [duplicate] = await db
+			.select({ userId: orgMember.userId })
+			.from(orgMember)
+			.where(eq(orgMember.id, existing.memberId))
+			.limit(1);
+		if (duplicate?.userId) {
+			await tell(
+				input.chatId,
+				`This Telegram account is already connected to someone else in <b>${escapeHtml(target.orgName)}</b>.`,
+			);
+			return;
+		}
+
+		// One transaction: the Telegram id is unique, so the old row goes
+		// before the real one takes it.
+		await db.batch([
+			db
+				.update(contentItem)
+				.set({ reviewedBy: target.id })
+				.where(eq(contentItem.reviewedBy, existing.memberId)),
+			db.delete(orgMember).where(eq(orgMember.id, existing.memberId)),
+			db
+				.update(orgMember)
+				.set({ telegramUserId, updatedAt: new Date() })
+				.where(eq(orgMember.id, target.id)),
+		]);
+	} else {
+		await db
+			.update(orgMember)
+			.set({ telegramUserId, updatedAt: new Date() })
+			.where(eq(orgMember.id, target.id));
+	}
+
+	await getTelegram().sendMessage({
+		chatId: input.chatId,
+		text: `Connected to <b>${escapeHtml(target.orgName)}</b> with your own account and role. Tell me what to write, or tap a button below.`,
 		replyMarkup: MAIN_KEYBOARD,
 	});
 }

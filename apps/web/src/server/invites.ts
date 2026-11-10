@@ -1,7 +1,10 @@
+import { eq, getDb, orgMember } from "@et/db";
 import {
 	createInviteToken,
+	createLinkToken,
 	INVITE_TTL_MINUTES,
 	inviteLink,
+	LINK_TTL_MINUTES,
 } from "@et/telegram";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -45,6 +48,40 @@ export const createTelegramInvite = createServerFn({ method: "POST" })
 			token,
 			expiresInHours: INVITE_TTL_MINUTES / 60,
 			/** Null until the bot's username is configured; the token still works. */
+			link: botUsername ? inviteLink(botUsername, token) : null,
+		};
+	});
+
+/**
+ * A personal link that connects the caller's own Telegram account to their
+ * existing membership, so they keep their role there.
+ *
+ * Any member may ask, for themselves only: the token names the caller's own
+ * membership row, never one chosen by the client. It takes no seat, so the
+ * team-invite switch and the seat limit do not apply.
+ */
+export const createTelegramLink = createServerFn({ method: "POST" })
+	.validator(z.object({ orgId: z.string().uuid() }))
+	.handler(async ({ data }) => {
+		const access = await requireAccess(data.orgId, "read");
+
+		const [member] = await getDb()
+			.select({ telegramUserId: orgMember.telegramUserId })
+			.from(orgMember)
+			.where(eq(orgMember.id, access.memberId))
+			.limit(1);
+
+		const token = await createLinkToken({
+			memberId: access.memberId,
+			secret: inviteSecret(),
+		});
+		const botUsername = process.env.TELEGRAM_BOT_USERNAME;
+
+		return {
+			token,
+			expiresInMinutes: LINK_TTL_MINUTES,
+			/** Already connected: opening the link moves it to another account. */
+			alreadyConnected: Boolean(member?.telegramUserId),
 			link: botUsername ? inviteLink(botUsername, token) : null,
 		};
 	});

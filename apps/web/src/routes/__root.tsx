@@ -5,14 +5,14 @@ import {
 	createRootRouteWithContext,
 	type ErrorComponentProps,
 	HeadContent,
-	Link,
 	Outlet,
 	Scripts,
+	useMatches,
 } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { AppFooter } from "#/components/app-footer";
 import { AppHeader } from "#/components/app-header";
-import { Button } from "#/components/ui/button";
+import { CenteredMessage } from "#/components/centered-message";
 import { THEME_INIT_SCRIPT } from "#/lib/theme";
 import TanStackQueryDevtools from "../integrations/tanstack-query/devtools";
 import appCss from "../styles.css?url";
@@ -61,8 +61,18 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 	shellComponent: RootDocument,
 });
 
-/** The chrome every route renders inside. */
+/**
+ * Public pages get the marketing header and footer. The signed-in app brings
+ * its own frame (see `_authed`), so it renders bare here.
+ */
 function RootLayout() {
+	const inApp = useMatches({
+		select: (matches) =>
+			matches.some((match) => match.routeId.startsWith("/_authed")),
+	});
+
+	if (inApp) return <Outlet />;
+
 	return (
 		<div className="flex min-h-dvh flex-col">
 			<AppHeader />
@@ -91,27 +101,6 @@ function ErrorPage({ error }: ErrorComponentProps) {
 			title="Something went wrong"
 			body={error instanceof Error ? error.message : "Unknown error."}
 		/>
-	);
-}
-
-function CenteredMessage({
-	kicker,
-	title,
-	body,
-}: {
-	kicker: string;
-	title: string;
-	body: string;
-}) {
-	return (
-		<main className="page-wrap flex flex-col items-center justify-center gap-brand-4 py-brand-12 text-center">
-			<p className="type-label text-brand">{kicker}</p>
-			<h1 className="type-display-l">{title}</h1>
-			<p className="type-body max-w-prose text-muted-foreground">{body}</p>
-			<Button asChild className="mt-2">
-				<Link to="/">Back to home</Link>
-			</Button>
-		</main>
 	);
 }
 

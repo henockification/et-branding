@@ -1,19 +1,19 @@
-import { Link, useRouter } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
 import { Button } from "#/components/ui/button";
-import { signOut, useSession } from "#/lib/auth-client";
+import { useSession } from "#/lib/auth-client";
 
 /**
- * Sign-in link or sign-out button, depending on the session.
+ * The public header's call to action: sign in, or straight back into the app.
  *
- * Renders nothing while the session is still loading so the header does not
- * flip from "Sign in" to the user's name on every page load.
+ * Renders a placeholder while the session is still loading so the header does
+ * not flip from "Sign in" to "Open app" on every page load.
  */
 export function UserMenu() {
 	const { data: session, isPending } = useSession();
-	const router = useRouter();
 
 	if (isPending) {
-		return <span className="h-9 w-20" aria-hidden="true" />;
+		return <span className="h-9 w-24" aria-hidden="true" />;
 	}
 
 	if (!session) {
@@ -25,21 +25,10 @@ export function UserMenu() {
 	}
 
 	return (
-		<div className="flex items-center gap-brand-4">
-			<Link to="/dashboard" className="type-caption no-underline">
-				{session.user.name || session.user.email}
+		<Button asChild size="sm">
+			<Link to="/dashboard">
+				Open app <ArrowRight aria-hidden />
 			</Link>
-			<Button
-				variant="ghost"
-				size="sm"
-				onClick={async () => {
-					await signOut();
-					// Full reload so server loaders re-run without the session cookie.
-					router.navigate({ href: "/", reloadDocument: true });
-				}}
-			>
-				Sign out
-			</Button>
-		</div>
+		</Button>
 	);
 }

@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Copy, Send, UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
+import { Panel } from "#/components/page";
+import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
@@ -77,93 +80,109 @@ export function People({ orgId }: { orgId: string }) {
 	const canInvite = canManage && seats.teamInvitesEnabled && !full;
 
 	return (
-		<section id="people" className="space-y-brand-6">
-			<header className="space-y-2">
-				<h2 className="type-title">People</h2>
-				<p className="type-caption text-muted-foreground">
-					One list for the web and Telegram. Removing someone here takes away
-					both.{" "}
-					{seats.limit !== null
-						? `${seats.used} of ${seats.limit} seats used, counting open invites.`
-						: null}
-				</p>
-			</header>
-
-			<ul className="divide-y rounded-lg border">
-				{members.map((member) => (
-					<li
-						key={member.id}
-						className="flex flex-wrap items-center justify-between gap-2 p-brand-4"
-					>
-						<div>
-							<p className="type-body">{member.displayName}</p>
-							<p className="type-caption text-muted-foreground">
-								{[member.email, member.onTelegram ? "on Telegram" : null]
-									.filter(Boolean)
-									.join(" · ") || "—"}
-							</p>
-						</div>
-
-						{canManage ? (
-							<div className="flex items-center gap-2">
-								<Select
-									value={member.role}
-									onValueChange={(value) =>
-										changeRole.mutate({
-											memberId: member.id,
-											role: value as Role,
-										})
-									}
+		<div id="people" className="space-y-brand-6">
+			<Panel
+				title="Members"
+				description="Removing someone here takes away both their web and Telegram access."
+				actions={
+					seats.limit !== null ? (
+						<Badge variant={full ? "destructive" : "outline"}>
+							{seats.used} / {seats.limit} seats
+						</Badge>
+					) : null
+				}
+				bodyClassName="p-0 sm:p-0"
+			>
+				<ul className="divide-y">
+					{members.map((member) => (
+						<li
+							key={member.id}
+							className="flex flex-wrap items-center justify-between gap-brand-4 px-brand-4 py-3 sm:px-brand-6"
+						>
+							<div className="flex min-w-0 items-center gap-3">
+								<span
+									className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-wash text-xs font-bold text-brand"
+									aria-hidden
 								>
-									<SelectTrigger size="sm" aria-label="Role">
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="owner">owner</SelectItem>
-										<SelectItem value="approver">approver</SelectItem>
-										<SelectItem value="member">member</SelectItem>
-									</SelectContent>
-								</Select>
-								{member.id === myMemberId ? (
-									<span className="type-caption text-muted-foreground">
-										you
-									</span>
-								) : (
-									<Button
-										variant="ghost"
-										size="sm"
-										disabled={remove.isPending}
-										onClick={() => {
-											if (
-												window.confirm(
-													`Remove ${member.displayName} from this workspace?`,
-												)
-											) {
-												remove.mutate(member.id);
-											}
-										}}
-									>
-										Remove
-									</Button>
-								)}
+									{member.displayName.slice(0, 2).toUpperCase()}
+								</span>
+								<div className="min-w-0">
+									<p className="truncate text-sm font-medium">
+										{member.displayName}
+										{member.id === myMemberId ? (
+											<span className="ml-1.5 font-normal text-muted-foreground">
+												(you)
+											</span>
+										) : null}
+									</p>
+									<p className="flex flex-wrap items-center gap-1.5 type-caption text-muted-foreground">
+										<span className="truncate">{member.email ?? "—"}</span>
+										{member.onTelegram ? (
+											<Badge variant="muted" className="normal-case">
+												<Send aria-hidden /> Telegram
+											</Badge>
+										) : null}
+									</p>
+								</div>
 							</div>
-						) : (
-							<span className="type-label text-muted-foreground">
-								{member.role}
-							</span>
-						)}
-					</li>
-				))}
-			</ul>
 
-			{changeRole.error || remove.error ? (
-				<p className="type-caption text-destructive">
-					{(changeRole.error ?? remove.error)?.message}
-				</p>
-			) : null}
+							{canManage ? (
+								<div className="flex items-center gap-2">
+									<Select
+										value={member.role}
+										onValueChange={(value) =>
+											changeRole.mutate({
+												memberId: member.id,
+												role: value as Role,
+											})
+										}
+									>
+										<SelectTrigger size="sm" aria-label="Role" className="w-32">
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											<RoleItems />
+										</SelectContent>
+									</Select>
+									{member.id === myMemberId ? (
+										<span className="w-9" aria-hidden />
+									) : (
+										<Button
+											variant="ghost"
+											size="icon-sm"
+											aria-label={`Remove ${member.displayName}`}
+											title="Remove"
+											disabled={remove.isPending}
+											onClick={() => {
+												if (
+													window.confirm(
+														`Remove ${member.displayName} from this workspace?`,
+													)
+												) {
+													remove.mutate(member.id);
+												}
+											}}
+										>
+											<UserMinus aria-hidden />
+										</Button>
+									)}
+								</div>
+							) : (
+								<Badge variant="outline">{member.role}</Badge>
+							)}
+						</li>
+					))}
+				</ul>
+
+				{changeRole.error || remove.error ? (
+					<p className="border-t px-brand-4 py-3 type-caption text-destructive sm:px-brand-6">
+						{(changeRole.error ?? remove.error)?.message}
+					</p>
+				) : null}
+			</Panel>
 
 			{canManage && !canInvite ? (
-				<p className="type-caption text-muted-foreground">
+				<p className="rounded-md border border-dashed p-brand-4 type-caption text-muted-foreground">
 					{seats.teamInvitesEnabled
 						? `All ${seats.limit} seats are in use. Remove someone or withdraw an invite to add another person, or ask your account manager for more seats.`
 						: "Team invites are turned off for this workspace. Contact your account manager to add people."}
@@ -171,17 +190,18 @@ export function People({ orgId }: { orgId: string }) {
 			) : null}
 
 			{canInvite ? (
-				<div className="space-y-brand-4 rounded-lg border bg-card p-brand-6">
-					<h3 className="type-body font-medium">Invite a teammate</h3>
-
+				<Panel
+					title="Invite a teammate"
+					description="They get an email with a link to join."
+				>
 					<form
-						className="flex flex-wrap items-end gap-brand-4"
+						className="grid gap-brand-4 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end"
 						onSubmit={(event) => {
 							event.preventDefault();
 							if (email.trim()) invite.mutate();
 						}}
 					>
-						<div className="min-w-56 flex-1 space-y-2">
+						<div className="space-y-1.5">
 							<Label htmlFor="invite-email">Their email</Label>
 							<Input
 								id="invite-email"
@@ -192,36 +212,38 @@ export function People({ orgId }: { orgId: string }) {
 								onChange={(event) => setEmail(event.target.value)}
 							/>
 						</div>
-						<div className="space-y-2">
+						<div className="space-y-1.5">
 							<Label htmlFor="invite-role">Role</Label>
 							<Select
 								value={role}
 								onValueChange={(value) => setRole(value as Role)}
 							>
-								<SelectTrigger id="invite-role">
+								<SelectTrigger id="invite-role" className="w-full">
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
-									<SelectItem value="owner">owner</SelectItem>
-									<SelectItem value="approver">approver</SelectItem>
-									<SelectItem value="member">member</SelectItem>
+									<RoleItems />
 								</SelectContent>
 							</Select>
 						</div>
 						<Button type="submit" disabled={invite.isPending || !email.trim()}>
-							{invite.isPending ? "Creating…" : "Create invite"}
+							<UserPlus aria-hidden />
+							{invite.isPending ? "Creating…" : "Invite"}
 						</Button>
 					</form>
-					<p className="type-caption text-muted-foreground">
+					<p className="mt-2 type-caption text-muted-foreground">
+						<span className="font-medium capitalize text-foreground">
+							{role}:
+						</span>{" "}
 						{ROLE_HINTS[role]}
 					</p>
 
 					{invite.isError ? (
-						<p className="type-caption text-destructive">
+						<p className="mt-2 type-caption text-destructive">
 							{invite.error.message}
 						</p>
 					) : null}
-				</div>
+				</Panel>
 			) : null}
 
 			{/* Outside the form: the last invite may fill the last seat and hide it. */}
@@ -234,23 +256,25 @@ export function People({ orgId }: { orgId: string }) {
 			) : null}
 
 			{canManage && invites.length > 0 ? (
-				<div className="space-y-2">
-					<p className="type-caption text-muted-foreground">
-						Waiting to be accepted
-					</p>
-					<ul className="space-y-1">
+				<Panel title="Waiting to be accepted" bodyClassName="p-0 sm:p-0">
+					<ul className="divide-y">
 						{invites.map((pending) => (
 							<li
 								key={pending.id}
-								className="flex flex-wrap items-center justify-between gap-2"
+								className="flex flex-wrap items-center justify-between gap-2 px-brand-4 py-3 sm:px-brand-6"
 							>
-								<span className="type-caption">
-									{pending.email} · {pending.role} · until{" "}
-									{new Date(pending.expiresAt).toLocaleDateString()}
+								<span className="min-w-0">
+									<span className="block truncate text-sm">
+										{pending.email}
+									</span>
+									<span className="block type-caption text-muted-foreground">
+										<span className="capitalize">{pending.role}</span> · expires{" "}
+										{new Date(pending.expiresAt).toLocaleDateString()}
+									</span>
 								</span>
 								<Button
 									variant="ghost"
-									size="xs"
+									size="sm"
 									disabled={revoke.isPending}
 									onClick={() => revoke.mutate(pending.id)}
 								>
@@ -259,9 +283,19 @@ export function People({ orgId }: { orgId: string }) {
 							</li>
 						))}
 					</ul>
-				</div>
+				</Panel>
 			) : null}
-		</section>
+		</div>
+	);
+}
+
+function RoleItems() {
+	return (
+		<>
+			<SelectItem value="owner">Owner</SelectItem>
+			<SelectItem value="approver">Approver</SelectItem>
+			<SelectItem value="member">Member</SelectItem>
+		</>
 	);
 }
 
@@ -281,7 +315,7 @@ export function InviteLink({
 	const [copied, setCopied] = useState(false);
 
 	return (
-		<div className="space-y-2 rounded-md border border-dashed p-brand-4">
+		<div className="space-y-2 rounded-lg border border-brand/30 bg-brand-wash/50 p-brand-4">
 			<p className="type-caption">
 				{emailed
 					? "Emailed to them. You can also send this link yourself:"
@@ -297,6 +331,7 @@ export function InviteLink({
 						setCopied(true);
 					}}
 				>
+					{copied ? <Check aria-hidden /> : <Copy aria-hidden />}
 					{copied ? "Copied" : "Copy link"}
 				</Button>
 				<span className="type-caption text-muted-foreground">

@@ -153,6 +153,78 @@ export async function verifyInviteToken(
 	return { ok: true, orgId: bytesToUuid(payload.slice(0, ORG_BYTES)) };
 }
 
+/**
+ * A personal link: connects one Telegram account to one existing member, the
+ * signed-in web user who asked for it, keeping that member's role.
+ *
+ * Same packing as an invite, with a marker byte in front of the member id so
+ * the two can never be confused — it is inside the signed bytes, and it makes
+ * the token one byte longer (42 characters rather than 40).
+ */
+const LINK_MARKER = 0x4c;
+const LINK_SIGNED_BYTES = 1 + SIGNED_BYTES;
+
+/** Short: the person asking is at their screen and opens it at once. */
+export const LINK_TTL_MINUTES = 60;
+
+export async function createLinkToken(options: {
+	memberId: string;
+	secret: string;
+	ttlMinutes?: number;
+}): Promise<string> {
+	const payload = new Uint8Array(LINK_SIGNED_BYTES);
+	payload[0] = LINK_MARKER;
+	payload.set(uuidToBytes(options.memberId), 1);
+
+	const expiresAt = Math.floor(
+		Date.now() / 60_000 + (options.ttlMinutes ?? LINK_TTL_MINUTES),
+	);
+	new DataView(payload.buffer).setUint32(1 + ORG_BYTES, expiresAt, false);
+
+	const token = new Uint8Array(LINK_SIGNED_BYTES + SIG_BYTES);
+	token.set(payload, 0);
+	token.set(await sign(options.secret, payload), LINK_SIGNED_BYTES);
+	return base64UrlEncode(token);
+}
+
+export type LinkResult =
+	| { ok: true; memberId: string }
+	| { ok: false; reason: "malformed" | "bad_signature" | "expired" };
+
+export async function verifyLinkToken(
+	token: string,
+	secret: string,
+): Promise<LinkResult> {
+	let bytes: Uint8Array;
+	try {
+		bytes = base64UrlDecode(token);
+	} catch {
+		return { ok: false, reason: "malformed" };
+	}
+
+	if (bytes.length !== LINK_SIGNED_BYTES + SIG_BYTES) {
+		return { ok: false, reason: "malformed" };
+	}
+
+	const payload = bytes.slice(0, LINK_SIGNED_BYTES) as Uint8Array<ArrayBuffer>;
+	const expected = await sign(secret, payload);
+	if (!equal(bytes.slice(LINK_SIGNED_BYTES), expected)) {
+		return { ok: false, reason: "bad_signature" };
+	}
+	if (payload[0] !== LINK_MARKER) return { ok: false, reason: "malformed" };
+
+	const expiresAt = new DataView(
+		payload.buffer,
+		payload.byteOffset,
+		payload.byteLength,
+	).getUint32(1 + ORG_BYTES, false);
+	if (expiresAt * 60_000 < Date.now()) {
+		return { ok: false, reason: "expired" };
+	}
+
+	return { ok: true, memberId: bytesToUuid(payload.slice(1, 1 + ORG_BYTES)) };
+}
+
 /** The link to hand someone: https://t.me/<bot>?start=<token> */
 export function inviteLink(botUsername: string, token: string): string {
 	return `https://t.me/${botUsername}?start=${token}`;
