@@ -12,6 +12,7 @@ import {
 	contentItem,
 	eq,
 	getDb,
+	inArray,
 	organization,
 	orgModule,
 	sql,
@@ -20,6 +21,7 @@ import { escapeHtml, formatRef, truncateForTelegram } from "@et/telegram";
 import { loadBrandKit } from "#/server/brand-kit-store";
 import { getPhoto } from "#/server/media";
 import { hasModule } from "#/server/modules";
+import { postingPilotOrgs } from "#/server/pilot";
 import { getTelegram } from "#/server/telegram/client";
 import {
 	draftFooter,
@@ -78,6 +80,8 @@ function isAddisSaturday(now: Date): boolean {
 
 /** The next workspace whose check has not run today, or null. */
 async function nextWorkspace(today: string): Promise<string | null> {
+	const pilot = postingPilotOrgs();
+	if (pilot?.length === 0) return null;
 	const [row] = await getDb()
 		.select({ id: organization.id })
 		.from(organization)
@@ -92,6 +96,7 @@ async function nextWorkspace(today: string): Promise<string | null> {
 			and(
 				eq(organization.status, "active"),
 				eq(orgModule.enabled, true),
+				...(pilot ? [inArray(organization.id, pilot)] : []),
 				sql`(${orgModule.paidUntil} is null or ${orgModule.paidUntil} >= current_date)`,
 				sql`not exists (
 					select 1 from ${agentRun} r

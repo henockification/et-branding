@@ -33,5 +33,10 @@
   // Secrets are NOT set here. Push them with:
   //   pnpm --filter @et/web exec wrangler secret put DATABASE_URL
   //   pnpm --filter @et/web exec wrangler secret put DEEPSEEK_API_KEY
-  "vars": {}
+  "vars": {
+    // Workspaces in the posting pilot (daily check, auto post images,
+    // format-aware plan): comma-separated org ids, or "*" for all. PulsEvent
+    // first; add a client's id once it has been validated.
+    "POSTING_PILOT_ORGS": "a41bbdf2-96cf-4b59-893a-60ae736ccc9d"
+  }
 }

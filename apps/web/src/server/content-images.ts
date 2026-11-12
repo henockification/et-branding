@@ -34,6 +34,7 @@ import {
 	stampLogo,
 } from "#/server/media";
 import { hasModule, spendCredits } from "#/server/modules";
+import { postingPilotOrgs } from "#/server/pilot";
 import { getTelegram } from "#/server/telegram/client";
 import { formatLine, generatedImageKeyboard } from "#/server/telegram/context";
 import { approverChats } from "#/server/telegram/recipients";
@@ -394,6 +395,8 @@ async function notifyImage(input: {
  * recently.
  */
 export async function fillPostImages(): Promise<number> {
+	const pilot = postingPilotOrgs();
+	if (pilot?.length === 0) return 0;
 	const db = getDb();
 	const due = await db
 		.select({ id: contentItem.id })
@@ -411,6 +414,7 @@ export async function fillPostImages(): Promise<number> {
 			and(
 				eq(contentItem.format, "image"),
 				inArray(contentItem.status, ["draft", "approved"]),
+				...(pilot ? [inArray(contentItem.orgId, pilot)] : []),
 				eq(organization.status, "active"),
 				eq(orgModule.enabled, true),
 				sql`(${orgModule.paidUntil} is null or ${orgModule.paidUntil} >= current_date)`,

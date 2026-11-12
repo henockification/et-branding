@@ -22,6 +22,7 @@ import {
 } from "@et/db";
 import { escapeHtml, truncateForTelegram } from "@et/telegram";
 import { loadBrandKit } from "#/server/brand-kit-store";
+import { isPostingPilot } from "#/server/pilot";
 import { getTelegram } from "#/server/telegram/client";
 import {
 	draftFooter,
@@ -156,6 +157,17 @@ export async function runWeeklyPlan(options: {
 		.returning({ id: agentRun.id });
 
 	const kit = await loadBrandKit(options.orgId);
+	// Outside the pilot the plan stays as it was: text posts for Facebook.
+	const pilot = isPostingPilot(options.orgId);
+	if (!pilot) {
+		kit.posting = {
+			...kit.posting,
+			channels: ["facebook"],
+			imagesPerWeek: 0,
+			videosPerWeek: 0,
+			autoImages: false,
+		};
+	}
 
 	let plan: Awaited<ReturnType<typeof planWeek>>;
 
@@ -165,7 +177,7 @@ export async function runWeeklyPlan(options: {
 			recent: recent.map((item) => item.body),
 			weekStarting: monday,
 			posting: kit.posting,
-			imageStyle: kit.visualIdentity.imageStyle,
+			imageStyle: pilot ? kit.visualIdentity.imageStyle : undefined,
 		});
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
