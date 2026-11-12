@@ -22,6 +22,7 @@ import {
 } from "@tanstack/react-router";
 import { ArrowLeft, Download, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { AttachToPost } from "#/components/attach-to-post";
 import { CreditsBadge } from "#/components/credits-badge";
 import { EmptyState, Page, PageHeader, Panel } from "#/components/page";
 import { Badge } from "#/components/ui/badge";
@@ -145,6 +146,7 @@ function ProductPage() {
 									key={promo.id}
 									promo={promo}
 									productName={data.product.name}
+									attachOrgId={data.canEdit ? orgId : undefined}
 									onReuseScript={
 										data.canEdit
 											? (text) => {
@@ -458,10 +460,13 @@ function stepLabel(promo: Promo): string {
 function PromoCard({
 	promo,
 	productName,
+	attachOrgId,
 	onReuseScript,
 }: {
 	promo: Promo;
 	productName: string;
+	/** Set when the viewer may put this promo on a post. */
+	attachOrgId?: string;
 	onReuseScript?: (script: string) => void;
 }) {
 	const src = `/api/marketing/output/${promo.id}`;
@@ -575,6 +580,9 @@ function PromoCard({
 							<Download className="size-4" aria-hidden /> Download
 						</a>
 					</Button>
+				) : null}
+				{promo.status === "completed" && attachOrgId ? (
+					<AttachToPost orgId={attachOrgId} generationId={promo.id} />
 				) : null}
 				{promo.hasVoiceover ? (
 					<Button asChild size="sm" variant="outline">

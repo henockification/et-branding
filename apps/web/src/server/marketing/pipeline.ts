@@ -110,7 +110,7 @@ function userFacingError(error: unknown): string {
 	return "Something went wrong while making this promo. Your credits have been returned.";
 }
 
-async function transition(
+export async function transition(
 	id: string,
 	from: PromoStatus,
 	to: PromoStatus,
@@ -131,7 +131,7 @@ async function transition(
 	return row ?? null;
 }
 
-async function fail(
+export async function fail(
 	row: MarketingGeneration,
 	reason: string,
 	detail?: unknown,
@@ -176,9 +176,10 @@ async function reload(id: string): Promise<MarketingGeneration | null> {
 
 /** The product's stored photos, normalised JPEGs, at most `limit`. */
 async function productPhotos(
-	productId: string,
+	productId: string | null,
 	limit: number,
 ): Promise<Uint8Array<ArrayBuffer>[]> {
+	if (!productId) throw new Error("This generation has no product.");
 	const [product] = await getDb()
 		.select({ photos: marketingProduct.photos })
 		.from(marketingProduct)
@@ -281,11 +282,13 @@ export async function runPipeline(id: string): Promise<void> {
 /** Looks at the product and writes the prompts and voiceover. */
 async function writeBrief(row: MarketingGeneration): Promise<PromoBrief> {
 	const db = getDb();
+	const productId = row.productId;
+	if (!productId) throw new Error("This generation has no product.");
 	const [[product], [brand]] = await Promise.all([
 		db
 			.select()
 			.from(marketingProduct)
-			.where(eq(marketingProduct.id, row.productId))
+			.where(eq(marketingProduct.id, productId))
 			.limit(1),
 		db
 			.select({
@@ -300,7 +303,7 @@ async function writeBrief(row: MarketingGeneration): Promise<PromoBrief> {
 	]);
 	if (!product) throw new Error("The product was deleted.");
 
-	const photos = await productPhotos(row.productId, MAX_BRIEF_IMAGES);
+	const photos = await productPhotos(productId, MAX_BRIEF_IMAGES);
 	const previews = await Promise.all(photos.map((jpeg) => preview(jpeg)));
 
 	const [run] = await db

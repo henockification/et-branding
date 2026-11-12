@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { VisualIdentity } from "./brand-kit.ts";
 
 /**
  * The structured half of the Brand Brain.
@@ -74,8 +75,11 @@ export function profileCompleteness(profile: {
 	voice?: BrandVoice | null;
 	audience?: BrandAudience | null;
 	services?: BrandServices | null;
+	visualIdentity?: VisualIdentity | null;
 }): { filled: number; total: number } {
 	const checks = [
+		Boolean(profile.visualIdentity?.logoAssetId) &&
+			Boolean(profile.visualIdentity?.colors?.primary),
 		Boolean(profile.summary?.trim()),
 		Boolean(profile.voice?.tone?.trim()),
 		(profile.voice?.dos?.length ?? 0) > 0 ||

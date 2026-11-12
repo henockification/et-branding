@@ -20,6 +20,7 @@ import {
 	MAIN_KEYBOARD,
 	messageImage,
 	messageText,
+	messageVideo,
 	normaliseLabel,
 	parseCallbackData,
 	parseRef,
@@ -45,6 +46,11 @@ import {
 	promptForReason,
 } from "#/server/telegram/edit";
 import { choosePhoto, handlePhotoDraft } from "#/server/telegram/photo-draft";
+import {
+	attachReplyMedia,
+	markPosted,
+	requestNewImage,
+} from "#/server/telegram/post-media";
 import { refineDraft } from "#/server/telegram/refine";
 import { runWeeklyPlan } from "#/server/telegram/weekly";
 
@@ -114,6 +120,8 @@ const HELP = [
 	"",
 	"<b>Forward me your best past posts.</b> I keep them and write like them.",
 	"",
+	"<b>Planned posts</b> come with a picture, or a video brief. Reply to a draft with your own photo or the finished video to attach it. Every morning I send today's post ready to copy — tap <b>Posted</b> once it's up.",
+	"",
 	"On every draft: <b>Approve</b>, <b>Edit</b> or <b>Reject</b>, and <b>Try again</b> / <b>Shorter</b> / <b>Add a CTA</b> for another go. You can also just reply to a draft telling me what to change.",
 	"",
 	"Buttons at the bottom do the rest. If you prefer typing: /draft, /plan, /brain, /remember, /whoami, /start.",
@@ -138,9 +146,23 @@ export async function handleUpdate(update: TelegramUpdate): Promise<void> {
 		const message = update.message;
 		if (!message || !message.from || message.from.is_bot) return;
 
+		// A photo or video sent as a reply to a draft belongs to that post.
+		const image = messageImage(message);
+		const video = messageVideo(message);
+		const replyRef = message.reply_to_message
+			? parseRef(messageText(message.reply_to_message))
+			: null;
+		if (
+			replyRef?.kind === "draft" &&
+			(image || video) &&
+			!isForwarded(message)
+		) {
+			await handleMediaReply(message, replyRef.id, image, video);
+			return;
+		}
+
 		// A photo someone took is a brief in itself, caption or not. A forwarded
 		// one is someone else's post and stays on the learn-from-it path below.
-		const image = messageImage(message);
 		if (image && !isForwarded(message)) {
 			await handlePhoto(message, image.fileId);
 			return;
@@ -523,8 +545,57 @@ async function claimOnce(key: string): Promise<boolean> {
 }
 
 /** Non-text messages: say something honest rather than nothing. */
+async function handleMediaReply(
+	message: TelegramMessage,
+	ref: string,
+	image: ReturnType<typeof messageImage>,
+	video: ReturnType<typeof messageVideo>,
+): Promise<void> {
+	const chatId = message.chat.id;
+	const member = message.from ? await findMember(message.from.id) : null;
+	if (!member) {
+		await tell(chatId, "This chat is not linked to a workspace yet.");
+		return;
+	}
+	if (member.status !== "active") {
+		await tell(chatId, suspendedNotice(member));
+		return;
+	}
+	if (!member.contentOpen) {
+		await tell(chatId, contentClosedNotice(member));
+		return;
+	}
+	if (member.role === "member") {
+		await tell(chatId, "Only an owner or approver can change a post.");
+		return;
+	}
+
+	try {
+		await attachReplyMedia({
+			orgId: member.orgId,
+			chatId,
+			ref,
+			file: video
+				? { kind: "video", ...video }
+				: // biome-ignore lint/style/noNonNullAssertion: one of the two is set.
+					{ kind: "photo", ...image! },
+		});
+	} catch (error) {
+		console.error("attaching reply media failed", error);
+		await tell(chatId, "Couldn't attach that. Try again, or use the web app.");
+	}
+}
+
 async function handleNonText(message: TelegramMessage): Promise<void> {
 	const chatId = message.chat.id;
+
+	if (messageVideo(message)) {
+		await tell(
+			chatId,
+			"To attach a video to a planned post, reply to that post's draft message with the video.",
+		);
+		return;
+	}
 
 	// Only forwarded photos reach here; ones taken to be posted go to handlePhoto.
 	if (message.photo?.length) {
@@ -859,6 +930,66 @@ async function handleCallback(query: {
 	}
 
 	const action = parsed.action;
+
+	if (action === "posted") {
+		const outcome = await markPosted({
+			orgId: member.orgId,
+			itemId: item.id,
+			memberId: member.memberId,
+		});
+		await acknowledge(
+			query.id,
+			outcome === "ok"
+				? "Marked as posted 🎉"
+				: outcome === "already"
+					? "Already marked as posted."
+					: "That post isn't approved.",
+		);
+		if (outcome !== "not_approved") {
+			await telegram
+				.editMessageReplyMarkup({
+					chatId: query.message.chat.id,
+					messageId: query.message.message_id,
+				})
+				.catch(() => {});
+		}
+		return;
+	}
+
+	if (action === "skip") {
+		await acknowledge(query.id, "Skipped. It stays approved for later.");
+		await telegram
+			.editMessageReplyMarkup({
+				chatId: query.message.chat.id,
+				messageId: query.message.message_id,
+			})
+			.catch(() => {});
+		return;
+	}
+
+	if (action === "image_again") {
+		const outcome = await requestNewImage({
+			orgId: member.orgId,
+			itemId: item.id,
+		});
+		await acknowledge(
+			query.id,
+			outcome === "ok"
+				? "A new image is on its way (a few minutes)."
+				: outcome === "closed"
+					? "That post is already decided."
+					: "That post is gone.",
+		);
+		if (outcome === "ok") {
+			await telegram
+				.editMessageReplyMarkup({
+					chatId: query.message.chat.id,
+					messageId: query.message.message_id,
+				})
+				.catch(() => {});
+		}
+		return;
+	}
 
 	if (action === "photo_original" || action === "photo_polished") {
 		const choice = action === "photo_original" ? "original" : "polished";

@@ -277,3 +277,68 @@ function parseRange(header: string): R2Range | undefined {
 	if (end === "") return { offset: Number(start) };
 	return { offset: Number(start), length: Number(end) - Number(start) + 1 };
 }
+
+/** Where the brand kit lives: logos and the brand photo library. */
+export const brandKeys = {
+	asset: (orgId: string, assetId: string, extension: string) =>
+		`orgs/${orgId}/brand/${assetId}.${extension}`,
+};
+
+/** Logos are kept as PNG, transparency intact, no wider than this. */
+const LOGO_EDGE = 1024;
+
+/**
+ * Re-encodes an uploaded logo as a PNG of at most `LOGO_EDGE`, keeping its
+ * transparency so it can be stamped on any image.
+ */
+export async function normaliseLogo(
+	bytes: Uint8Array<ArrayBuffer>,
+): Promise<{ png: Uint8Array<ArrayBuffer>; width: number; height: number }> {
+	const result = await env.IMAGES.input(toStream(bytes))
+		.transform({ width: LOGO_EDGE, height: LOGO_EDGE, fit: "scale-down" })
+		.output({ format: "image/png" });
+	const png = new Uint8Array(await new Response(result.image()).arrayBuffer());
+
+	const info = await env.IMAGES.info(toStream(png));
+	if (!("width" in info)) {
+		throw new Error("That file is not a logo I can read.");
+	}
+	return { png, width: info.width, height: info.height };
+}
+
+/**
+ * Puts the brand's real logo on a generated image, bottom right.
+ *
+ * Deterministic on purpose: image models redraw logos wrongly, so the model is
+ * told to leave the corner clean and the actual file is drawn on afterwards.
+ */
+export async function stampLogo(options: {
+	image: Uint8Array<ArrayBuffer>;
+	imageWidth: number;
+	logo: Uint8Array<ArrayBuffer>;
+}): Promise<Jpeg> {
+	// About a fifth of the width reads as a signature, not an advert.
+	const logoWidth = Math.max(96, Math.round(options.imageWidth * 0.2));
+	const margin = Math.round(options.imageWidth * 0.04);
+
+	const logo = env.IMAGES.input(toStream(options.logo)).transform({
+		width: logoWidth,
+		fit: "scale-down",
+	});
+
+	return toJpeg(
+		env.IMAGES.input(toStream(options.image)).draw(logo, {
+			bottom: margin,
+			right: margin,
+		}),
+		92,
+	);
+}
+
+/** Width and height of an image, or null if it is not one. */
+export async function imageSize(
+	bytes: Uint8Array<ArrayBuffer>,
+): Promise<{ width: number; height: number } | null> {
+	const info = await env.IMAGES.info(toStream(bytes));
+	return "width" in info ? { width: info.width, height: info.height } : null;
+}

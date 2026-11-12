@@ -1,9 +1,10 @@
 import { linesToList, listToLines, profileCompleteness } from "@et/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { Brain, FileText, MessagesSquare } from "lucide-react";
+import { Brain, FileText, MessagesSquare, Palette } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { z } from "zod";
+import { BrandKit } from "#/components/brand-kit";
 import {
 	FormField,
 	Page,
@@ -21,7 +22,7 @@ import { fetchBrandProfile, saveBrandProfile } from "#/server/brand-profile";
 
 export const Route = createFileRoute("/_authed/workspace/$orgId/brand")({
 	validateSearch: z.object({
-		tab: z.enum(["profile", "posts"]).optional(),
+		tab: z.enum(["profile", "look", "posts"]).optional(),
 	}),
 	loader: async ({ params }) => {
 		const result = await fetchBrandProfile({ data: { orgId: params.orgId } });
@@ -84,6 +85,7 @@ function WorkspaceBrand() {
 		voice: { tone, dos: linesToList(dos), donts: linesToList(donts) },
 		audience: { primary, segments: linesToList(segments) },
 		services: { items: linesToList(services) },
+		visualIdentity: loaded.visualIdentity,
 	});
 
 	const tab = search.tab ?? "profile";
@@ -116,7 +118,9 @@ function WorkspaceBrand() {
 				value={tab}
 				onValueChange={(value) =>
 					navigate({
-						search: { tab: value === "posts" ? "posts" : undefined },
+						search: {
+							tab: value === "posts" || value === "look" ? value : undefined,
+						},
 						replace: true,
 					})
 				}
@@ -124,6 +128,9 @@ function WorkspaceBrand() {
 				<TabsList>
 					<TabsTrigger value="profile">
 						<FileText aria-hidden /> Profile
+					</TabsTrigger>
+					<TabsTrigger value="look">
+						<Palette aria-hidden /> Look &amp; posting
 					</TabsTrigger>
 					<TabsTrigger value="posts">
 						<MessagesSquare aria-hidden /> Past posts
@@ -277,6 +284,10 @@ function WorkspaceBrand() {
 							</div>
 						)}
 					</form>
+				</TabsContent>
+
+				<TabsContent value="look">
+					<BrandKit orgId={orgId} />
 				</TabsContent>
 
 				<TabsContent value="posts">

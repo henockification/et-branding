@@ -8,6 +8,28 @@
  */
 
 export {
+	BRAND_COLOR_ROLES,
+	type BrandColorRole,
+	DEFAULT_POSTING,
+	type ImageBrief,
+	imageAspectFor,
+	imageBriefSchema,
+	POST_CHANNEL_LABELS,
+	POST_CHANNELS,
+	POST_FORMATS,
+	type PostChannel,
+	type PostFormat,
+	type PostingSettings,
+	postingSettingsSchema,
+	resolvePosting,
+	type VideoBrief,
+	type VisualBrief,
+	type VisualIdentity,
+	videoBriefSchema,
+	visualBriefSchema,
+	visualIdentitySchema,
+} from "./brand-kit.ts";
+export {
 	type BrandAudience,
 	type BrandProfileInput,
 	type BrandServices,

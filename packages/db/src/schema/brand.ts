@@ -9,6 +9,7 @@ import {
 	uuid,
 	vector,
 } from "drizzle-orm/pg-core";
+import { user } from "./auth.ts";
 import { organization } from "./organizations.ts";
 import { baseColumns } from "./shared.ts";
 
@@ -42,14 +43,49 @@ export const brandProfile = pgTable(
 		audience: jsonb("audience").$type<Record<string, unknown>>(),
 		/** What the business actually sells. */
 		services: jsonb("services").$type<Record<string, unknown>>(),
-		/** `{ colors, fonts, logoUrls }`, mirroring the design system. */
+		/**
+		 * The look: `VisualIdentity` from `@et/core` — colours, fonts, tagline,
+		 * image style and which `brand_assets` row is the logo.
+		 */
 		visualIdentity: jsonb("visual_identity").$type<Record<string, unknown>>(),
+		/** `PostingSettings` from `@et/core`: channels and the weekly mix. */
+		posting: jsonb("posting").$type<Record<string, unknown>>(),
 	},
 	(table) => [
 		// One profile per org for now; the unique index makes that explicit
 		// rather than leaving duplicates possible.
 		uniqueIndex("brand_profiles_org_id_key").on(table.orgId),
 	],
+);
+
+export const brandAssetKind = pgEnum("brand_asset_kind", [
+	"logo",
+	"photo",
+	"pattern",
+]);
+
+/**
+ * The brand's own files: logos, and the photo library image generation draws
+ * on (venue, crowd, past events). Stored in R2 under `orgs/{orgId}/brand/`.
+ */
+export const brandAsset = pgTable(
+	"brand_assets",
+	{
+		...baseColumns,
+		orgId: uuid("org_id")
+			.notNull()
+			.references(() => organization.id, { onDelete: "cascade" }),
+		kind: brandAssetKind("kind").notNull(),
+		key: text("key").notNull(),
+		mime: text("mime").notNull(),
+		width: integer("width"),
+		height: integer("height"),
+		label: text("label"),
+		createdBy: text("created_by").references(() => user.id, {
+			onDelete: "set null",
+		}),
+	},
+	(table) => [index("brand_assets_org_idx").on(table.orgId, table.kind)],
 );
 
 export const documentKind = pgEnum("document_kind", [
@@ -120,5 +156,7 @@ export const brandDocumentChunk = pgTable(
 );
 
 export type BrandProfile = typeof brandProfile.$inferSelect;
+export type BrandAsset = typeof brandAsset.$inferSelect;
+export type BrandAssetKind = (typeof brandAssetKind.enumValues)[number];
 export type BrandDocument = typeof brandDocument.$inferSelect;
 export type BrandDocumentChunk = typeof brandDocumentChunk.$inferSelect;

@@ -142,6 +142,62 @@ export class TelegramClient {
 		return this.upload("sendPhoto", form);
 	}
 
+	/** A video, playable inline. Telegram accepts up to 50 MB from a bot. */
+	sendVideo(options: {
+		chatId: number;
+		video: Uint8Array<ArrayBuffer>;
+		mime?: string;
+		filename?: string;
+		caption?: string;
+		replyMarkup?: ReplyMarkup;
+	}): Promise<{ message_id: number }> {
+		const form = new FormData();
+		form.set("chat_id", String(options.chatId));
+		form.set(
+			"video",
+			new Blob([options.video], { type: options.mime ?? "video/mp4" }),
+			options.filename ?? "video.mp4",
+		);
+		form.set("supports_streaming", "true");
+		if (options.caption) {
+			form.set("caption", options.caption);
+			form.set("parse_mode", "HTML");
+		}
+		if (options.replyMarkup) {
+			form.set("reply_markup", JSON.stringify(options.replyMarkup));
+		}
+		return this.upload("sendVideo", form);
+	}
+
+	/**
+	 * Any file, sent uncompressed — how a full-quality image reaches someone
+	 * who will download it and post it elsewhere.
+	 */
+	sendDocument(options: {
+		chatId: number;
+		document: Uint8Array<ArrayBuffer>;
+		mime: string;
+		filename: string;
+		caption?: string;
+		replyMarkup?: ReplyMarkup;
+	}): Promise<{ message_id: number }> {
+		const form = new FormData();
+		form.set("chat_id", String(options.chatId));
+		form.set(
+			"document",
+			new Blob([options.document], { type: options.mime }),
+			options.filename,
+		);
+		if (options.caption) {
+			form.set("caption", options.caption);
+			form.set("parse_mode", "HTML");
+		}
+		if (options.replyMarkup) {
+			form.set("reply_markup", JSON.stringify(options.replyMarkup));
+		}
+		return this.upload("sendDocument", form);
+	}
+
 	/** Swaps the image in a photo message that is already in the chat. */
 	editMessagePhoto(options: {
 		chatId: number;
@@ -208,6 +264,19 @@ export class TelegramClient {
 			text: options.text,
 			parse_mode: "HTML",
 			link_preview_options: { is_disabled: true },
+			reply_markup: options.replyMarkup ?? { inline_keyboard: [] },
+		});
+	}
+
+	/** Changes (or, with none, removes) the buttons under a message. */
+	editMessageReplyMarkup(options: {
+		chatId: number;
+		messageId: number;
+		replyMarkup?: ReplyMarkup;
+	}): Promise<unknown> {
+		return this.call("editMessageReplyMarkup", {
+			chat_id: options.chatId,
+			message_id: options.messageId,
 			reply_markup: options.replyMarkup ?? { inline_keyboard: [] },
 		});
 	}

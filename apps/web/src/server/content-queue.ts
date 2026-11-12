@@ -1,3 +1,4 @@
+import { type VisualBrief, visualBriefSchema } from "@et/core";
 import {
 	and,
 	brandDocument,
@@ -49,6 +50,8 @@ export const fetchContentQueue = createServerFn({ method: "GET" })
 				id: contentItem.id,
 				body: contentItem.body,
 				media: contentItem.media,
+				format: contentItem.format,
+				visualBrief: contentItem.visualBrief,
 				origin: contentItem.origin,
 				plannedFor: contentItem.plannedFor,
 				angle: contentItem.angle,
@@ -113,7 +116,11 @@ export const fetchContentQueue = createServerFn({ method: "GET" })
 			found: true as const,
 			orgName: org.name,
 			canEdit: access.canEdit,
-			items,
+			items: items.map((item) => ({
+				...item,
+				visualBrief: (visualBriefSchema.safeParse(item.visualBrief).data ??
+					null) as VisualBrief | null,
+			})),
 			counts: Object.fromEntries(
 				counts.map((c) => [c.status, c.count]),
 			) as Partial<Record<ContentStatus, number>>,

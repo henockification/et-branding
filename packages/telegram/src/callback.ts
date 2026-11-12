@@ -19,6 +19,10 @@ export const CALLBACK_ACTIONS = [
 	// Which version of a photo goes out with the post.
 	"photo_original",
 	"photo_polished",
+	// Post media and the daily hand-off.
+	"image_again",
+	"posted",
+	"skip",
 ] as const;
 export type CallbackAction = (typeof CALLBACK_ACTIONS)[number];
 
@@ -34,6 +38,9 @@ const PREFIX: Record<CallbackAction, string> = {
 	remember_this: "m",
 	photo_original: "o",
 	photo_polished: "p",
+	image_again: "i",
+	posted: "x",
+	skip: "k",
 };
 
 /** Refinements ask the agent to rewrite; they are not human decisions. */

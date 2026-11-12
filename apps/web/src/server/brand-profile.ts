@@ -3,6 +3,7 @@ import {
 	type BrandServices,
 	type BrandVoice,
 	brandProfileInputSchema,
+	visualIdentitySchema,
 } from "@et/core";
 import { brandProfile, eq, getDb, organization } from "@et/db";
 import { createServerFn } from "@tanstack/react-start";
@@ -25,6 +26,7 @@ export const fetchBrandProfile = createServerFn({ method: "GET" })
 				voice: brandProfile.voice,
 				audience: brandProfile.audience,
 				services: brandProfile.services,
+				visualIdentity: brandProfile.visualIdentity,
 			})
 			.from(organization)
 			.leftJoin(brandProfile, eq(brandProfile.orgId, organization.id))
@@ -43,6 +45,8 @@ export const fetchBrandProfile = createServerFn({ method: "GET" })
 			voice: (row.voice ?? {}) as BrandVoice,
 			audience: (row.audience ?? {}) as BrandAudience,
 			services: (row.services ?? {}) as BrandServices,
+			visualIdentity:
+				visualIdentitySchema.safeParse(row.visualIdentity ?? {}).data ?? {},
 		};
 	});
 

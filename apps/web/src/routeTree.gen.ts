@@ -21,6 +21,7 @@ import { Route as DevHealthRouteImport } from './routes/dev/health'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as AuthedContentOrgIdRouteImport } from './routes/_authed/content.$orgId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiBrandAssetsRouteImport } from './routes/api/brand/assets'
 import { Route as ApiMarketingOpenrouterWebhookRouteImport } from './routes/api/marketing/openrouter-webhook'
 import { Route as ApiMarketingProductsRouteImport } from './routes/api/marketing/products'
 import { Route as ApiMediaItemIdRouteImport } from './routes/api/media/$itemId'
@@ -31,6 +32,9 @@ import { Route as AuthedWorkspaceOrgIdIndexRouteImport } from './routes/_authed/
 import { Route as AuthedWorkspaceOrgIdBrandRouteImport } from './routes/_authed/workspace.$orgId.brand'
 import { Route as AuthedWorkspaceOrgIdModulesRouteImport } from './routes/_authed/workspace.$orgId.modules'
 import { Route as AuthedWorkspaceOrgIdTeamRouteImport } from './routes/_authed/workspace.$orgId.team'
+import { Route as ApiBrandAssetAssetIdRouteImport } from './routes/api/brand/asset.$assetId'
+import { Route as ApiBrandKitOrgIdRouteImport } from './routes/api/brand/kit.$orgId'
+import { Route as ApiContentVideoItemIdRouteImport } from './routes/api/content/video.$itemId'
 import { Route as ApiMarketingOutputGenerationIdRouteImport } from './routes/api/marketing/output.$generationId'
 import { Route as ApiMarketingPhotoProductIdPhotoIdRouteImport } from './routes/api/marketing/photo.$productId.$photoId'
 
@@ -93,6 +97,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBrandAssetsRoute = ApiBrandAssetsRouteImport.update({
+  id: '/api/brand/assets',
+  path: '/api/brand/assets',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMarketingOpenrouterWebhookRoute =
   ApiMarketingOpenrouterWebhookRouteImport.update({
     id: '/api/marketing/openrouter-webhook',
@@ -150,6 +159,21 @@ const AuthedWorkspaceOrgIdTeamRoute =
     path: '/workspace/$orgId/team',
     getParentRoute: () => AuthedRoute,
   } as any)
+const ApiBrandAssetAssetIdRoute = ApiBrandAssetAssetIdRouteImport.update({
+  id: '/api/brand/asset/$assetId',
+  path: '/api/brand/asset/$assetId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBrandKitOrgIdRoute = ApiBrandKitOrgIdRouteImport.update({
+  id: '/api/brand/kit/$orgId',
+  path: '/api/brand/kit/$orgId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiContentVideoItemIdRoute = ApiContentVideoItemIdRouteImport.update({
+  id: '/api/content/video/$itemId',
+  path: '/api/content/video/$itemId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMarketingOutputGenerationIdRoute =
   ApiMarketingOutputGenerationIdRouteImport.update({
     id: '/api/marketing/output/$generationId',
@@ -175,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/invite/$token': typeof InviteTokenRoute
   '/content/$orgId': typeof AuthedContentOrgIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/brand/assets': typeof ApiBrandAssetsRoute
   '/api/marketing/openrouter-webhook': typeof ApiMarketingOpenrouterWebhookRoute
   '/api/marketing/products': typeof ApiMarketingProductsRoute
   '/api/media/$itemId': typeof ApiMediaItemIdRoute
@@ -183,6 +208,9 @@ export interface FileRoutesByFullPath {
   '/workspace/$orgId/brand': typeof AuthedWorkspaceOrgIdBrandRoute
   '/workspace/$orgId/modules': typeof AuthedWorkspaceOrgIdModulesRoute
   '/workspace/$orgId/team': typeof AuthedWorkspaceOrgIdTeamRoute
+  '/api/brand/asset/$assetId': typeof ApiBrandAssetAssetIdRoute
+  '/api/brand/kit/$orgId': typeof ApiBrandKitOrgIdRoute
+  '/api/content/video/$itemId': typeof ApiContentVideoItemIdRoute
   '/api/marketing/output/$generationId': typeof ApiMarketingOutputGenerationIdRoute
   '/marketing/$orgId/': typeof AuthedMarketingOrgIdIndexRoute
   '/workspace/$orgId/': typeof AuthedWorkspaceOrgIdIndexRoute
@@ -200,6 +228,7 @@ export interface FileRoutesByTo {
   '/invite/$token': typeof InviteTokenRoute
   '/content/$orgId': typeof AuthedContentOrgIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/brand/assets': typeof ApiBrandAssetsRoute
   '/api/marketing/openrouter-webhook': typeof ApiMarketingOpenrouterWebhookRoute
   '/api/marketing/products': typeof ApiMarketingProductsRoute
   '/api/media/$itemId': typeof ApiMediaItemIdRoute
@@ -208,6 +237,9 @@ export interface FileRoutesByTo {
   '/workspace/$orgId/brand': typeof AuthedWorkspaceOrgIdBrandRoute
   '/workspace/$orgId/modules': typeof AuthedWorkspaceOrgIdModulesRoute
   '/workspace/$orgId/team': typeof AuthedWorkspaceOrgIdTeamRoute
+  '/api/brand/asset/$assetId': typeof ApiBrandAssetAssetIdRoute
+  '/api/brand/kit/$orgId': typeof ApiBrandKitOrgIdRoute
+  '/api/content/video/$itemId': typeof ApiContentVideoItemIdRoute
   '/api/marketing/output/$generationId': typeof ApiMarketingOutputGenerationIdRoute
   '/marketing/$orgId': typeof AuthedMarketingOrgIdIndexRoute
   '/workspace/$orgId': typeof AuthedWorkspaceOrgIdIndexRoute
@@ -227,6 +259,7 @@ export interface FileRoutesById {
   '/invite/$token': typeof InviteTokenRoute
   '/_authed/content/$orgId': typeof AuthedContentOrgIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/brand/assets': typeof ApiBrandAssetsRoute
   '/api/marketing/openrouter-webhook': typeof ApiMarketingOpenrouterWebhookRoute
   '/api/marketing/products': typeof ApiMarketingProductsRoute
   '/api/media/$itemId': typeof ApiMediaItemIdRoute
@@ -235,6 +268,9 @@ export interface FileRoutesById {
   '/_authed/workspace/$orgId/brand': typeof AuthedWorkspaceOrgIdBrandRoute
   '/_authed/workspace/$orgId/modules': typeof AuthedWorkspaceOrgIdModulesRoute
   '/_authed/workspace/$orgId/team': typeof AuthedWorkspaceOrgIdTeamRoute
+  '/api/brand/asset/$assetId': typeof ApiBrandAssetAssetIdRoute
+  '/api/brand/kit/$orgId': typeof ApiBrandKitOrgIdRoute
+  '/api/content/video/$itemId': typeof ApiContentVideoItemIdRoute
   '/api/marketing/output/$generationId': typeof ApiMarketingOutputGenerationIdRoute
   '/_authed/marketing/$orgId/': typeof AuthedMarketingOrgIdIndexRoute
   '/_authed/workspace/$orgId/': typeof AuthedWorkspaceOrgIdIndexRoute
@@ -254,6 +290,7 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/content/$orgId'
     | '/api/auth/$'
+    | '/api/brand/assets'
     | '/api/marketing/openrouter-webhook'
     | '/api/marketing/products'
     | '/api/media/$itemId'
@@ -262,6 +299,9 @@ export interface FileRouteTypes {
     | '/workspace/$orgId/brand'
     | '/workspace/$orgId/modules'
     | '/workspace/$orgId/team'
+    | '/api/brand/asset/$assetId'
+    | '/api/brand/kit/$orgId'
+    | '/api/content/video/$itemId'
     | '/api/marketing/output/$generationId'
     | '/marketing/$orgId/'
     | '/workspace/$orgId/'
@@ -279,6 +319,7 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/content/$orgId'
     | '/api/auth/$'
+    | '/api/brand/assets'
     | '/api/marketing/openrouter-webhook'
     | '/api/marketing/products'
     | '/api/media/$itemId'
@@ -287,6 +328,9 @@ export interface FileRouteTypes {
     | '/workspace/$orgId/brand'
     | '/workspace/$orgId/modules'
     | '/workspace/$orgId/team'
+    | '/api/brand/asset/$assetId'
+    | '/api/brand/kit/$orgId'
+    | '/api/content/video/$itemId'
     | '/api/marketing/output/$generationId'
     | '/marketing/$orgId'
     | '/workspace/$orgId'
@@ -305,6 +349,7 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/_authed/content/$orgId'
     | '/api/auth/$'
+    | '/api/brand/assets'
     | '/api/marketing/openrouter-webhook'
     | '/api/marketing/products'
     | '/api/media/$itemId'
@@ -313,6 +358,9 @@ export interface FileRouteTypes {
     | '/_authed/workspace/$orgId/brand'
     | '/_authed/workspace/$orgId/modules'
     | '/_authed/workspace/$orgId/team'
+    | '/api/brand/asset/$assetId'
+    | '/api/brand/kit/$orgId'
+    | '/api/content/video/$itemId'
     | '/api/marketing/output/$generationId'
     | '/_authed/marketing/$orgId/'
     | '/_authed/workspace/$orgId/'
@@ -329,10 +377,14 @@ export interface RootRouteChildren {
   DevHealthRoute: typeof DevHealthRoute
   InviteTokenRoute: typeof InviteTokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiBrandAssetsRoute: typeof ApiBrandAssetsRoute
   ApiMarketingOpenrouterWebhookRoute: typeof ApiMarketingOpenrouterWebhookRoute
   ApiMarketingProductsRoute: typeof ApiMarketingProductsRoute
   ApiMediaItemIdRoute: typeof ApiMediaItemIdRoute
   ApiTelegramWebhookRoute: typeof ApiTelegramWebhookRoute
+  ApiBrandAssetAssetIdRoute: typeof ApiBrandAssetAssetIdRoute
+  ApiBrandKitOrgIdRoute: typeof ApiBrandKitOrgIdRoute
+  ApiContentVideoItemIdRoute: typeof ApiContentVideoItemIdRoute
   ApiMarketingOutputGenerationIdRoute: typeof ApiMarketingOutputGenerationIdRoute
   ApiMarketingPhotoProductIdPhotoIdRoute: typeof ApiMarketingPhotoProductIdPhotoIdRoute
 }
@@ -423,6 +475,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/brand/assets': {
+      id: '/api/brand/assets'
+      path: '/api/brand/assets'
+      fullPath: '/api/brand/assets'
+      preLoaderRoute: typeof ApiBrandAssetsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/marketing/openrouter-webhook': {
       id: '/api/marketing/openrouter-webhook'
       path: '/api/marketing/openrouter-webhook'
@@ -493,6 +552,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedWorkspaceOrgIdTeamRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/api/brand/asset/$assetId': {
+      id: '/api/brand/asset/$assetId'
+      path: '/api/brand/asset/$assetId'
+      fullPath: '/api/brand/asset/$assetId'
+      preLoaderRoute: typeof ApiBrandAssetAssetIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/brand/kit/$orgId': {
+      id: '/api/brand/kit/$orgId'
+      path: '/api/brand/kit/$orgId'
+      fullPath: '/api/brand/kit/$orgId'
+      preLoaderRoute: typeof ApiBrandKitOrgIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/content/video/$itemId': {
+      id: '/api/content/video/$itemId'
+      path: '/api/content/video/$itemId'
+      fullPath: '/api/content/video/$itemId'
+      preLoaderRoute: typeof ApiContentVideoItemIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/marketing/output/$generationId': {
       id: '/api/marketing/output/$generationId'
       path: '/api/marketing/output/$generationId'
@@ -547,10 +627,14 @@ const rootRouteChildren: RootRouteChildren = {
   DevHealthRoute: DevHealthRoute,
   InviteTokenRoute: InviteTokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiBrandAssetsRoute: ApiBrandAssetsRoute,
   ApiMarketingOpenrouterWebhookRoute: ApiMarketingOpenrouterWebhookRoute,
   ApiMarketingProductsRoute: ApiMarketingProductsRoute,
   ApiMediaItemIdRoute: ApiMediaItemIdRoute,
   ApiTelegramWebhookRoute: ApiTelegramWebhookRoute,
+  ApiBrandAssetAssetIdRoute: ApiBrandAssetAssetIdRoute,
+  ApiBrandKitOrgIdRoute: ApiBrandKitOrgIdRoute,
+  ApiContentVideoItemIdRoute: ApiContentVideoItemIdRoute,
   ApiMarketingOutputGenerationIdRoute: ApiMarketingOutputGenerationIdRoute,
   ApiMarketingPhotoProductIdPhotoIdRoute:
     ApiMarketingPhotoProductIdPhotoIdRoute,

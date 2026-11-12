@@ -74,7 +74,39 @@ export type ContentPhoto = {
 	description: string;
 };
 
-export type ContentMedia = ContentPhoto;
+/** An image generated for the post (Marketing pipeline), logo already stamped on. */
+export type ContentGeneratedImage = {
+	kind: "generated";
+	id: string;
+	key: string;
+	mime: string;
+	generationId: string;
+};
+
+/**
+ * A finished video. Videos are made outside Negarit and uploaded, or attached
+ * from a Marketing Studio promo (same R2 object, not a copy).
+ */
+export type ContentVideo = {
+	kind: "video";
+	id: string;
+	key: string;
+	mime: string;
+	bytes: number;
+	source: "upload" | "marketing";
+	generationId?: string;
+	/** Original filename, offered back on download. */
+	filename?: string;
+};
+
+export type ContentMedia = ContentPhoto | ContentGeneratedImage | ContentVideo;
+
+/** What a post carries besides words. Decided by the planner, editable by people. */
+export const contentFormat = pgEnum("content_format", [
+	"text",
+	"image",
+	"video",
+]);
 
 export const contentItem = pgTable(
 	"content_items",
@@ -92,7 +124,10 @@ export const contentItem = pgTable(
 		channel: contentChannel("channel").notNull(),
 		language: contentLanguage("language").notNull(),
 		body: text("body").notNull(),
-		/** Photos that go out with the post. Nothing but photos yet. */
+		format: contentFormat("format").notNull().default("text"),
+		/** `VisualBrief` from `@et/core`: the image concept or the video brief. */
+		visualBrief: jsonb("visual_brief").$type<Record<string, unknown>>(),
+		/** Photos, generated images and videos that go out with the post. */
 		media: jsonb("media").$type<ContentMedia[]>(),
 		status: contentStatus("status").notNull().default("draft"),
 		/**
@@ -125,6 +160,7 @@ export const contentItem = pgTable(
 		index("content_items_org_status_idx").on(table.orgId, table.status),
 		index("content_items_event_id_idx").on(table.eventId),
 		index("content_items_org_origin_idx").on(table.orgId, table.origin),
+		index("content_items_org_planned_idx").on(table.orgId, table.plannedFor),
 	],
 );
 

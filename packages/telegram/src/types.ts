@@ -51,6 +51,18 @@ export type TelegramDocument = {
 	file_size?: number;
 };
 
+/** A video sent as a video (not a file). */
+export type TelegramVideo = {
+	file_id: string;
+	file_unique_id: string;
+	width: number;
+	height: number;
+	duration: number;
+	file_name?: string;
+	mime_type?: string;
+	file_size?: number;
+};
+
 export type TelegramMessage = {
 	message_id: number;
 	from?: TelegramUser;
@@ -62,6 +74,7 @@ export type TelegramMessage = {
 	/** Every size Telegram made of one photo, smallest first. */
 	photo?: PhotoSize[];
 	document?: TelegramDocument;
+	video?: TelegramVideo;
 	/** Shared by every message in one album; each photo arrives as its own update. */
 	media_group_id?: string;
 	forward_origin?: MessageOrigin;
@@ -98,6 +111,33 @@ export function messageImage(
 		return { fileId: document.file_id, fileSize: document.file_size };
 	}
 
+	return null;
+}
+
+/** The video in a message: a normal video, or one sent as a file. */
+export function messageVideo(message: TelegramMessage): {
+	fileId: string;
+	fileSize?: number;
+	mime: string;
+	filename?: string;
+} | null {
+	if (message.video) {
+		return {
+			fileId: message.video.file_id,
+			fileSize: message.video.file_size,
+			mime: message.video.mime_type ?? "video/mp4",
+			filename: message.video.file_name,
+		};
+	}
+	const document = message.document;
+	if (document?.mime_type?.startsWith("video/")) {
+		return {
+			fileId: document.file_id,
+			fileSize: document.file_size,
+			mime: document.mime_type,
+			filename: document.file_name,
+		};
+	}
 	return null;
 }
 

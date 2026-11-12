@@ -1,5 +1,11 @@
 import type { BrandContext } from "@et/agents";
 import {
+	POST_CHANNEL_LABELS,
+	type PostChannel,
+	type PostFormat,
+	type VideoBrief,
+} from "@et/core";
+import {
 	and,
 	brandDocument,
 	brandProfile,
@@ -10,7 +16,12 @@ import {
 	isNotNull,
 	isNull,
 } from "@et/db";
-import { callbackData, formatRef, type ReplyMarkup } from "@et/telegram";
+import {
+	callbackData,
+	escapeHtml,
+	formatRef,
+	type ReplyMarkup,
+} from "@et/telegram";
 
 /**
  * How much of the brand's own history is replayed into each draft.
@@ -186,6 +197,68 @@ export function photoKeyboard(
 							text: "✨ Use polished",
 							callback_data: callbackData("photo_polished", itemId),
 						},
+			],
+		],
+	};
+}
+
+const FORMAT_LABEL: Record<PostFormat, string> = {
+	text: "📝 Text",
+	image: "🖼 Image",
+	video: "🎬 Video",
+};
+
+/** "🖼 Image · Instagram", under a draft's heading. */
+export function formatLine(format: PostFormat, channel: string): string {
+	const label =
+		POST_CHANNEL_LABELS[channel as PostChannel] ??
+		channel.charAt(0).toUpperCase() + channel.slice(1);
+	return `${FORMAT_LABEL[format]} · ${escapeHtml(label)}`;
+}
+
+/** A video brief as Telegram HTML lines, for whoever makes the video. */
+export function videoBriefLines(brief: VideoBrief): string[] {
+	return [
+		`<b>🎬 Video brief</b> · ${brief.durationSecs}s · 9:16`,
+		`<b>Hook:</b> ${escapeHtml(brief.hook)}`,
+		...brief.scenes.map(
+			(scene, index) =>
+				`${index + 1}. <i>${scene.seconds}s</i> ${escapeHtml(scene.visual)}${scene.onScreenText ? ` — “${escapeHtml(scene.onScreenText)}”` : ""}`,
+		),
+		...(brief.voiceover
+			? [`<b>Voiceover:</b> ${escapeHtml(brief.voiceover)}`]
+			: []),
+		...(brief.assetsNeeded.length > 0
+			? [
+					"<b>Send me / have ready:</b>",
+					...brief.assetsNeeded.map((asset) => `• ${escapeHtml(asset)}`),
+				]
+			: []),
+		"<i>Reply to this message with the finished video to attach it.</i>",
+	];
+}
+
+/** The button under a generated post image. */
+export function generatedImageKeyboard(itemId: string): ReplyMarkup {
+	return {
+		inline_keyboard: [
+			[
+				{
+					text: "🔁 New image",
+					callback_data: callbackData("image_again", itemId),
+				},
+			],
+		],
+	};
+}
+
+/** The buttons under today's hand-off. */
+export function postedKeyboard(itemId: string): ReplyMarkup {
+	return {
+		inline_keyboard: [
+			[
+				{ text: "✅ Posted", callback_data: callbackData("posted", itemId) },
+				{ text: "⏭ Skip", callback_data: callbackData("skip", itemId) },
 			],
 		],
 	};

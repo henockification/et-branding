@@ -3,6 +3,8 @@ import { CalendarDays, GraduationCap, Inbox, PenLine } from "lucide-react";
 import { z } from "zod";
 import { DraftActions } from "#/components/draft-actions";
 import { EmptyState, Page, PageHeader, StatCard } from "#/components/page";
+import { PlanCalendar } from "#/components/plan-calendar";
+import { FormatBadge, PostMedia } from "#/components/post-media";
 import { Badge } from "#/components/ui/badge";
 import {
 	type ContentOrigin,
@@ -61,6 +63,8 @@ function ContentQueue() {
 				title="Review queue"
 				description={`Drafts the agents wrote for ${data.orgName}. Approve, edit or reject them here or in Telegram.`}
 			/>
+
+			<PlanCalendar orgId={orgId} />
 
 			<section aria-labelledby="learning-heading" className="space-y-3">
 				<h2
@@ -187,8 +191,8 @@ function ContentQueue() {
 							<div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-brand-4 py-2.5 sm:px-brand-6">
 								<StatusBadge status={item.status as ContentStatus} />
 								<OriginBadge origin={item.origin as ContentOrigin} />
+								<FormatBadge format={item.format} channel={item.channel} />
 								<span className="ml-auto type-caption text-muted-foreground">
-									<span className="capitalize">{item.channel}</span> ·{" "}
 									{item.language} ·{" "}
 									{new Date(item.createdAt).toLocaleDateString()}
 									{item.reviewedBy ? ` · ${item.reviewedBy}` : ""}
@@ -215,9 +219,15 @@ function ContentQueue() {
 									</p>
 								) : null}
 
-								{item.media?.some((media) => media.kind === "photo") ? (
-									<PhotoPreview itemId={item.id} media={item.media} />
-								) : null}
+								<PostMedia
+									orgId={orgId}
+									itemId={item.id}
+									format={item.format}
+									status={item.status}
+									media={item.media}
+									visualBrief={item.visualBrief}
+									canEdit={data.canEdit}
+								/>
 
 								<p className="type-body whitespace-pre-wrap">{item.body}</p>
 
@@ -302,44 +312,4 @@ function StatusBadge({ status }: { status: ContentStatus }) {
 	} as const;
 
 	return <Badge variant={variant[status]}>{STATUS_LABELS[status]}</Badge>;
-}
-
-/**
- * The photo that will go out with the post, as the human chose it in Telegram.
- *
- * The other version is one click away, so whoever reviews the queue can see
- * what the polish actually did.
- */
-function PhotoPreview({
-	itemId,
-	media,
-}: {
-	itemId: string;
-	media: readonly { kind: "photo"; selected: "original" | "polished" }[];
-}) {
-	const photo = media.find((m) => m.kind === "photo");
-	if (!photo) return null;
-
-	const other = photo.selected === "polished" ? "original" : "polished";
-
-	return (
-		<figure className="space-y-2">
-			<img
-				src={`/api/media/${itemId}`}
-				alt="Sent with this post"
-				loading="lazy"
-				className="max-h-96 w-full rounded-md bg-muted object-contain"
-			/>
-			<figcaption className="type-caption text-muted-foreground">
-				Posting the {photo.selected} ·{" "}
-				<a
-					href={`/api/media/${itemId}?version=${other}`}
-					target="_blank"
-					rel="noreferrer"
-				>
-					see the {other}
-				</a>
-			</figcaption>
-		</figure>
-	);
 }

@@ -2,9 +2,11 @@ import {
 	createStartHandler,
 	defaultStreamHandler,
 } from "@tanstack/react-start/server";
+import { fillPostImages } from "#/server/content-images";
 import { pollStaleGenerations } from "#/server/marketing/pipeline";
 import { runWithExecutionContext } from "#/server/request-context";
 import { runScheduledPlans } from "#/server/scheduled";
+import { runDailyChecks } from "#/server/telegram/daily";
 
 /** Must match `triggers.crons` in wrangler.jsonc. */
 const WEEKLY_PLAN_CRON = "0 6 * * 1";
@@ -18,6 +20,26 @@ const PROMO_POLL_CRON = "*/5 * * * *";
  * instead, rather than losing scheduling or running a second Worker for it.
  */
 const handler = createStartHandler(defaultStreamHandler);
+
+/**
+ * The 5-minute tick: finish promos, make one post image, and — only when no
+ * image was made, to keep each run small — one workspace's daily check.
+ * Each step is isolated so one failing does not starve the others.
+ */
+async function everyFiveMinutes(at: Date): Promise<void> {
+	await pollStaleGenerations(at).catch((error) => {
+		console.error("cron: promo poll failed", error);
+	});
+	const images = await fillPostImages().catch((error) => {
+		console.error("cron: post images failed", error);
+		return 0;
+	});
+	if (images === 0) {
+		await runDailyChecks(at).catch((error) => {
+			console.error("cron: daily check failed", error);
+		});
+	}
+}
 
 export default {
 	/**
@@ -51,7 +73,7 @@ export default {
 		if (controller.cron === WEEKLY_PLAN_CRON) {
 			ctx.waitUntil(runScheduledPlans(at));
 		} else if (controller.cron === PROMO_POLL_CRON) {
-			ctx.waitUntil(pollStaleGenerations(at));
+			ctx.waitUntil(everyFiveMinutes(at));
 		} else {
 			console.warn(`scheduled: no job for cron "${controller.cron}"`);
 		}

@@ -1,4 +1,10 @@
-import { type BrandContext, planWeek, WEEKDAYS, weekStart } from "@et/agents";
+import {
+	type BrandContext,
+	type PlannedPost,
+	planWeek,
+	WEEKDAYS,
+	weekStart,
+} from "@et/agents";
 import {
 	agentRun,
 	and,
@@ -7,7 +13,6 @@ import {
 	desc,
 	eq,
 	getDb,
-	gte,
 	inArray,
 	isNotNull,
 	organization,
@@ -16,11 +21,16 @@ import {
 	sql,
 } from "@et/db";
 import { escapeHtml, truncateForTelegram } from "@et/telegram";
+import { loadBrandKit } from "#/server/brand-kit-store";
 import { getTelegram } from "#/server/telegram/client";
-import { draftFooter, draftKeyboard } from "#/server/telegram/context";
+import {
+	draftFooter,
+	draftKeyboard,
+	formatLine,
+	videoBriefLines,
+} from "#/server/telegram/context";
 
 const AGENT = "weekly_plan";
-const DEFAULT_CHANNEL = "facebook" as const;
 
 /** Posts to show the planner so it does not repeat itself. */
 const RECENT_LIMIT = 20;
@@ -55,10 +65,13 @@ export async function runWeeklyPlan(options: {
 	now?: Date;
 	/** Set when a human asked for it, which bypasses the once-a-week guard. */
 	force?: boolean;
+	/** Plan the following week instead of this one (the Saturday run). */
+	nextWeek?: boolean;
 }): Promise<PlanOutcome> {
 	const db = getDb();
 	const now = options.now ?? new Date();
 	const monday = weekStart(now);
+	if (options.nextWeek) monday.setUTCDate(monday.getUTCDate() + 7);
 
 	if (!options.force) {
 		const [existing] = await db
@@ -69,7 +82,9 @@ export async function runWeeklyPlan(options: {
 					eq(agentRun.orgId, options.orgId),
 					eq(agentRun.agent, AGENT),
 					eq(agentRun.status, "succeeded"),
-					gte(agentRun.createdAt, monday),
+					// Keyed on the week planned, not when it ran: Saturday plans
+					// next week, and Monday's cron must then see it as done.
+					sql`${agentRun.input}->>'weekStarting' = ${monday.toISOString()}`,
 				),
 			)
 			.limit(1);
@@ -140,6 +155,8 @@ export async function runWeeklyPlan(options: {
 		})
 		.returning({ id: agentRun.id });
 
+	const kit = await loadBrandKit(options.orgId);
+
 	let plan: Awaited<ReturnType<typeof planWeek>>;
 
 	try {
@@ -147,6 +164,8 @@ export async function runWeeklyPlan(options: {
 			brand: brand as BrandContext,
 			recent: recent.map((item) => item.body),
 			weekStarting: monday,
+			posting: kit.posting,
+			imageStyle: kit.visualIdentity.imageStyle,
 		});
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
@@ -175,7 +194,9 @@ export async function runWeeklyPlan(options: {
 				// week, and a calendar needs something it can sort.
 				plannedFor: dayToDate(monday, post.day),
 				angle: post.angle,
-				channel: DEFAULT_CHANNEL,
+				channel: post.channel,
+				format: post.format,
+				visualBrief: post.visual,
 				language: plan.language.code,
 				body: post.body,
 				status: "draft" as const,
@@ -205,6 +226,8 @@ export async function runWeeklyPlan(options: {
 	await deliver({
 		recipients: recipients.map((r) => Number(r.telegramUserId)),
 		brandName: brand.name,
+		weekStarting: monday,
+		autoImages: kit.posting.autoImages,
 		posts: plan.posts.map((post, index) => ({
 			...post,
 			id: saved[index]?.id ?? "",
@@ -217,17 +240,35 @@ export async function runWeeklyPlan(options: {
 async function deliver(input: {
 	recipients: number[];
 	brandName: string;
-	posts: { id: string; day: string; angle: string; body: string }[];
+	weekStarting: Date;
+	autoImages: boolean;
+	posts: (PlannedPost & { id: string })[];
 }): Promise<void> {
 	const telegram = getTelegram();
+	const images = input.posts.filter((p) => p.format === "image").length;
+	const videos = input.posts.filter((p) => p.format === "video").length;
+	const isThisWeek =
+		weekStart(new Date()).getTime() === input.weekStarting.getTime();
+
+	const notes = [
+		images > 0
+			? input.autoImages
+				? `🖼 ${images} image post${images === 1 ? "" : "s"}: the pictures follow in a few minutes.`
+				: `🖼 ${images} image post${images === 1 ? "" : "s"}: send a photo as a reply to each.`
+			: null,
+		videos > 0
+			? `🎬 ${videos} video post${videos === 1 ? "" : "s"}: each comes with a brief. Reply to it with the finished video, or upload it on the web.`
+			: null,
+	].filter((line): line is string => line !== null);
 
 	for (const chatId of input.recipients) {
 		await telegram
 			.sendMessage({
 				chatId,
 				text: [
-					`<b>This week for ${escapeHtml(input.brandName)}</b>`,
+					`<b>${isThisWeek ? "This week" : `Week of ${input.weekStarting.toISOString().slice(0, 10)}`} for ${escapeHtml(input.brandName)}</b>`,
 					`${input.posts.length} posts, waiting on you. Approve, edit or reject each one.`,
+					...notes,
 				].join("\n"),
 			})
 			.catch(() => {});
@@ -241,8 +282,12 @@ async function deliver(input: {
 					text: truncateForTelegram(
 						[
 							`<b>${escapeHtml(post.day)}</b> — <i>${escapeHtml(post.angle)}</i>`,
+							formatLine(post.format, post.channel),
 							"",
 							escapeHtml(post.body),
+							...(post.visual?.kind === "video"
+								? ["", ...videoBriefLines(post.visual)]
+								: []),
 							"",
 							draftFooter(post.id, `${post.day} · ${post.angle}`),
 						].join("\n"),

@@ -11,6 +11,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { agentRun } from "./agents.ts";
 import { user } from "./auth.ts";
+import { contentItem } from "./content.ts";
 import { organization } from "./organizations.ts";
 import { baseColumns } from "./shared.ts";
 
@@ -113,9 +114,14 @@ export const marketingGeneration = pgTable(
 		orgId: uuid("org_id")
 			.notNull()
 			.references(() => organization.id, { onDelete: "cascade" }),
-		productId: uuid("product_id")
-			.notNull()
-			.references(() => marketingProduct.id, { onDelete: "cascade" }),
+		/** The product a promo is for. Null for a post image. */
+		productId: uuid("product_id").references(() => marketingProduct.id, {
+			onDelete: "cascade",
+		}),
+		/** The post this image is for. Exactly one of productId / contentItemId is set. */
+		contentItemId: uuid("content_item_id").references(() => contentItem.id, {
+			onDelete: "set null",
+		}),
 		kind: promoKind("kind").notNull(),
 		status: promoStatus("status").notNull().default("queued"),
 		settings: jsonb("settings").$type<PromoSettings>().notNull(),
@@ -150,6 +156,7 @@ export const marketingGeneration = pgTable(
 	(t) => [
 		index("marketing_generations_product_idx").on(t.productId, t.createdAt),
 		index("marketing_generations_org_idx").on(t.orgId, t.createdAt),
+		index("marketing_generations_content_idx").on(t.contentItemId),
 		index("marketing_generations_pending_idx").on(t.pendingExternalId),
 		index("marketing_generations_status_idx").on(t.status, t.stepStartedAt),
 	],

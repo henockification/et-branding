@@ -49,4 +49,9 @@ export type {
 	TelegramUpdate,
 	TelegramUser,
 } from "./types.ts";
-export { isForwarded, messageImage, messageText } from "./types.ts";
+export {
+	isForwarded,
+	messageImage,
+	messageText,
+	messageVideo,
+} from "./types.ts";

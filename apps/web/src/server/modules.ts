@@ -130,7 +130,8 @@ export async function spendCredits(input: {
 	module: ModuleKey;
 	amount: number;
 	generationId: string;
-	userId: string;
+	/** Null when the system spends on the brand's behalf (scheduled post images). */
+	userId: string | null;
 }): Promise<void> {
 	const db = getDb();
 	const period = currentPeriod();
