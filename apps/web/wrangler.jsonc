@@ -12,7 +12,7 @@
   // Every 5 minutes: finish Marketing Studio promos whose webhook never came,
   // make one planned post's image, and run one workspace's daily check (from
   // 08:00 Addis). One at a time keeps each run inside the free plan's limits.
-  "triggers": { "crons": ["0 6 * * 1", "*/5 * * * *"] },
+  "triggers": { "crons": ["0 6 * * 1", "0 4 * * *", "0 5 * * *"] },
   "observability": {
     "enabled": true
   },

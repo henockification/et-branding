@@ -47,9 +47,10 @@ import { approverChats } from "#/server/telegram/recipients";
  * but builds its own prompt: the planner already wrote the concept, so no
  * brief step is needed.
  *
- * Scheduled work picks posts up a couple at a time (`fillPostImages`) rather
- * than making a whole week's images inside the planner's run, which keeps
- * each invocation small enough for the Workers free plan.
+ * The daily picture run picks posts up a couple at a time (`fillPostImages`),
+ * soonest first, rather than making a whole week's images inside the
+ * planner's run, which keeps each invocation small enough for the Workers
+ * free plan. The post's own "make picture" action works at any time.
  */
 
 const POST_IMAGE_CREDITS = 1;
@@ -58,11 +59,11 @@ const POST_IMAGE_CREDITS = 1;
 const MAX_REFERENCES = 3;
 
 /**
- * Per scheduled run. One: a generation is ~15 outbound requests (database,
- * provider, Telegram), and the free plan allows 50 per run. Every 5 minutes
- * is still a dozen an hour.
+ * Per daily run. Two: a generation is ~15 outbound requests (database,
+ * provider, Telegram) and the free plan allows 50 per run, leaving room for
+ * the settling step before it. Soonest first, so a typical week keeps up.
  */
-const IMAGES_PER_RUN = 1;
+const IMAGES_PER_RUN = 2;
 
 /** After a failure, leave the post alone this long before trying again. */
 const RETRY_AFTER_HOURS = 6;
@@ -208,7 +209,7 @@ export async function generatePostImage(
 		});
 	} catch (error) {
 		if (error instanceof RequestError && error.status === 402) {
-			// Recorded, so the scheduler backs off instead of asking every 5 minutes.
+			// Recorded, so the daily run backs off instead of asking again at once.
 			await db.insert(marketingGeneration).values({
 				...base,
 				status: "failed",

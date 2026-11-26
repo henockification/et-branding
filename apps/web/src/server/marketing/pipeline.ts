@@ -17,12 +17,14 @@ import {
 	eq,
 	getDb,
 	inArray,
+	isNotNull,
 	lte,
 	type MarketingGeneration,
 	marketingGeneration,
 	marketingProduct,
 	type PromoBrief,
 	type PromoStatus,
+	type SQL,
 } from "@et/db";
 import { resolveSpeechModel } from "@et/elevenlabs";
 import {
@@ -73,7 +75,7 @@ const RENDER_TIMEOUT_MS = 60 * 60 * 1000;
 /** Our own steps only stall if their request died. */
 const LOCAL_STEP_TIMEOUT_MS = 15 * 60 * 1000;
 
-/** Leave a fresh video to its webhook before polling it. */
+/** Leave a fresh job to its webhook or request before checking on it. */
 const POLL_AFTER_MS = 2 * 60 * 1000;
 
 const ACTIVE: PromoStatus[] = [
@@ -663,80 +665,80 @@ export async function advanceByExternalId(jobId: string): Promise<void> {
 const PAGE_CHECK_AFTER_MS = 20 * 1000;
 
 /**
- * Finishes any of this product's videos that are done at the provider. Run
- * from the product page's own polling, so someone watching sees the video
- * within seconds of it finishing instead of waiting for the webhook or the
- * 5-minute cron. Never throws: the page must load regardless.
+ * Moves stalled generations along: finishes videos that are done at the
+ * provider, and gives up on ones that will never finish, refunding their
+ * credits. There is no background poll — the webhook does the normal work,
+ * and this runs when someone is looking (the product page) or on the daily
+ * picture run.
  */
-export async function refreshRendering(productId: string): Promise<void> {
-	const rendering = await getDb()
+async function settleStale(
+	scope: SQL,
+	minAgeMs: number,
+	now = new Date(),
+): Promise<void> {
+	const stale = await getDb()
 		.select()
 		.from(marketingGeneration)
 		.where(
 			and(
-				eq(marketingGeneration.productId, productId),
-				eq(marketingGeneration.status, "rendering"),
+				scope,
+				inArray(marketingGeneration.status, ACTIVE),
 				lte(
 					marketingGeneration.stepStartedAt,
-					new Date(Date.now() - PAGE_CHECK_AFTER_MS),
+					new Date(now.getTime() - minAgeMs),
 				),
 			),
 		)
 		.limit(5);
 
 	await Promise.all(
-		rendering.map(async (row) => {
-			if (!row.pendingExternalId) return;
+		stale.map(async (row) => {
+			const age = now.getTime() - row.stepStartedAt.getTime();
 			try {
-				await advance(row, await getVideoJob(row.pendingExternalId));
+				if (row.status === "rendering" && row.pendingExternalId) {
+					if (age > RENDER_TIMEOUT_MS) {
+						await fail(
+							row,
+							"This promo took too long and was stopped. Your credits have been returned.",
+						);
+						return;
+					}
+					await advance(row, await getVideoJob(row.pendingExternalId));
+				} else if (age > LOCAL_STEP_TIMEOUT_MS) {
+					// Our own step, abandoned when its request went away.
+					await fail(
+						row,
+						"This promo was interrupted. Your credits have been returned.",
+					);
+				}
 			} catch (error) {
-				console.error(`promo ${row.id}: page check failed`, error);
+				// One stuck row must not stop the rest.
+				console.error(`promo ${row.id}: check failed`, error);
 			}
 		}),
 	);
 }
 
 /**
- * The safety net under the webhook: finishes videos whose webhook never came
- * (or cannot reach us, as in local dev), and gives up on stalled promos.
+ * Run from the product page's own polling, so someone watching sees a video
+ * within seconds of it finishing, and a stalled promo is stopped and refunded
+ * when its owner looks.
  */
-export async function pollStaleGenerations(now = new Date()): Promise<void> {
-	const waiting = await getDb()
-		.select()
-		.from(marketingGeneration)
-		.where(
-			and(
-				inArray(marketingGeneration.status, ACTIVE),
-				lte(
-					marketingGeneration.stepStartedAt,
-					new Date(now.getTime() - POLL_AFTER_MS),
-				),
-			),
-		)
-		.limit(50);
+export async function refreshRendering(productId: string): Promise<void> {
+	await settleStale(
+		eq(marketingGeneration.productId, productId),
+		PAGE_CHECK_AFTER_MS,
+	);
+}
 
-	for (const row of waiting) {
-		const age = now.getTime() - row.stepStartedAt.getTime();
-		try {
-			if (row.status === "rendering" && row.pendingExternalId) {
-				if (age > RENDER_TIMEOUT_MS) {
-					await fail(
-						row,
-						"This promo took too long and was stopped. Your credits have been returned.",
-					);
-					continue;
-				}
-				await advance(row, await getVideoJob(row.pendingExternalId));
-			} else if (age > LOCAL_STEP_TIMEOUT_MS) {
-				// Our own step, abandoned when its request went away.
-				await fail(
-					row,
-					"This promo was interrupted. Your credits have been returned.",
-				);
-			}
-		} catch (error) {
-			// One stuck row must not stop the rest.
-			console.error(`promo ${row.id}: poll failed`, error);
-		}
-	}
+/**
+ * Run before the daily picture run: a post picture whose request died would
+ * otherwise block that post from ever getting another, and hold its credit.
+ */
+export async function settleStalePostImages(now = new Date()): Promise<void> {
+	await settleStale(
+		isNotNull(marketingGeneration.contentItemId),
+		POLL_AFTER_MS,
+		now,
+	);
 }

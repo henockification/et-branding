@@ -3,14 +3,24 @@ import {
 	defaultStreamHandler,
 } from "@tanstack/react-start/server";
 import { fillPostImages } from "#/server/content-images";
-import { pollStaleGenerations } from "#/server/marketing/pipeline";
+import { settleStalePostImages } from "#/server/marketing/pipeline";
 import { runWithExecutionContext } from "#/server/request-context";
 import { runScheduledPlans } from "#/server/scheduled";
 import { runDailyChecks } from "#/server/telegram/daily";
 
-/** Must match `triggers.crons` in wrangler.jsonc. */
+/**
+ * Must match `triggers.crons` in wrangler.jsonc. Times are UTC; Addis is +3.
+ *
+ * Three runs a day at most, never a frequent tick: every run queries the
+ * database, and the free Neon plan only stops counting compute once the
+ * database has been idle for a few minutes. Promos are finished by their
+ * webhook and by the product page, not by polling.
+ */
 const WEEKLY_PLAN_CRON = "0 6 * * 1";
-const PROMO_POLL_CRON = "*/5 * * * *";
+/** 07:00 Addis: pictures first, so the 08:00 check can hand them over. */
+const POST_IMAGES_CRON = "0 4 * * *";
+/** 08:00 Addis. */
+const DAILY_CHECK_CRON = "0 5 * * *";
 
 /**
  * The Worker entry.
@@ -21,24 +31,14 @@ const PROMO_POLL_CRON = "*/5 * * * *";
  */
 const handler = createStartHandler(defaultStreamHandler);
 
-/**
- * The 5-minute tick: finish promos, make one post image, and — only when no
- * image was made, to keep each run small — one workspace's daily check.
- * Each step is isolated so one failing does not starve the others.
- */
-async function everyFiveMinutes(at: Date): Promise<void> {
-	await pollStaleGenerations(at).catch((error) => {
-		console.error("cron: promo poll failed", error);
+/** Clears stalled picture jobs, then makes the next few pictures. */
+async function postImages(): Promise<void> {
+	await settleStalePostImages().catch((error) => {
+		console.error("cron: settling post images failed", error);
 	});
-	const images = await fillPostImages().catch((error) => {
+	await fillPostImages().catch((error) => {
 		console.error("cron: post images failed", error);
-		return 0;
 	});
-	if (images === 0) {
-		await runDailyChecks(at).catch((error) => {
-			console.error("cron: daily check failed", error);
-		});
-	}
 }
 
 export default {
@@ -72,8 +72,14 @@ export default {
 		const at = new Date(controller.scheduledTime);
 		if (controller.cron === WEEKLY_PLAN_CRON) {
 			ctx.waitUntil(runScheduledPlans(at));
-		} else if (controller.cron === PROMO_POLL_CRON) {
-			ctx.waitUntil(everyFiveMinutes(at));
+		} else if (controller.cron === POST_IMAGES_CRON) {
+			ctx.waitUntil(postImages());
+		} else if (controller.cron === DAILY_CHECK_CRON) {
+			ctx.waitUntil(
+				runDailyChecks(at).catch((error) => {
+					console.error("cron: daily check failed", error);
+				}),
+			);
 		} else {
 			console.warn(`scheduled: no job for cron "${controller.cron}"`);
 		}

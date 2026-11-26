@@ -105,7 +105,7 @@ export const fetchProduct = createServerFn({ method: "GET" })
 		if (!product) return { found: false } as const;
 
 		// Someone is watching: pick up finished videos now rather than at the
-		// next webhook or cron.
+		// next webhook.
 		await refreshRendering(product.id);
 
 		const generations = await db

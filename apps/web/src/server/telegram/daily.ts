@@ -48,9 +48,11 @@ import { runWeeklyPlan } from "#/server/telegram/weekly";
  *    replacement draft.
  * 4. On Saturday, next week is planned, so there is a weekend to review it.
  *
- * Run from the 5-minute cron, one workspace per run, so each invocation stays
- * small (the Workers free plan allows few outbound requests per run). The
- * `agent_runs` row keyed on the date is both the once-a-day guard and the log.
+ * Run from the daily 08:00 cron, one workspace per run, so the invocation
+ * stays within the Workers free plan's outbound-request limit. With more than
+ * one pilot workspace this needs a run per workspace (a second cron time).
+ * The `agent_runs` row keyed on the date is both the once-a-day guard and the
+ * log.
  */
 
 const AGENT = "daily_check";
@@ -111,7 +113,7 @@ async function nextWorkspace(today: string): Promise<string | null> {
 	return row?.id ?? null;
 }
 
-/** Called from the 5-minute cron. Does at most one workspace. */
+/** Called from the daily cron. Does at most one workspace. */
 export async function runDailyChecks(now = new Date()): Promise<void> {
 	if (addisHour(now) < START_HOUR) return;
 	const today = addisDate(now);
