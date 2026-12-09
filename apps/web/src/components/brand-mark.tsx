@@ -27,7 +27,7 @@ export function BrandMark({ size = 28 }: { size?: number }) {
 }
 
 /**
- * Mark plus wordmark. Per the system: Space Grotesk Bold at −2% tracking, cap
+ * Mark plus wordmark: Plus Jakarta Sans ExtraBold, cap
  * height about 40% of the mark's height, spaced one dot-width to the right.
  */
 export function BrandLockup({ size = 28 }: { size?: number }) {

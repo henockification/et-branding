@@ -1,10 +1,11 @@
 import { MODULES } from "@et/core";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { ArrowRight, LayoutGrid, Mail } from "lucide-react";
+import { ArrowRight, Mail } from "lucide-react";
 import { CreditMeter } from "#/components/credits-badge";
 import { ModuleLink } from "#/components/module-link";
-import { Page, PageHeader } from "#/components/page";
+import { Page } from "#/components/page";
+import { SettingsHeader } from "#/components/settings-tabs";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { MODULE_CATALOG } from "#/lib/module-catalog";
@@ -32,12 +33,10 @@ function Modules() {
 
 	return (
 		<Page>
-			<PageHeader
-				icon={LayoutGrid}
-				kicker="Modules"
-				title="Studios for this workspace"
-				description="Each module adds a studio to the workspace. Ask your account manager to switch one on or renew it."
-			/>
+			<SettingsHeader orgId={orgId} active="plan">
+				What this workspace has. Ask your account manager to switch something on
+				or renew it.
+			</SettingsHeader>
 
 			<div className="space-y-brand-4">
 				{org.modules.map((state) => (

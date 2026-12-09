@@ -289,7 +289,7 @@ function KitForm({ orgId, kit }: { orgId: string; kit: Kit }) {
 
 			<Panel
 				title="Posting"
-				description="What the weekly plan aims for. You post; Negarit makes sure there is always something ready."
+				description="What the weekly plan aims for. Post Brain makes sure there is always something ready."
 			>
 				<div className="space-y-brand-4">
 					<div className="space-y-2">

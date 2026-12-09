@@ -2,7 +2,8 @@
  * Everything the product is called and the identity it ships with, in one
  * place. Values come from the design system in docs/brand.
  *
- * The product was renamed from "ET Branding" to "Negarit Branding" by editing
+ * The product was renamed from "ET Branding" to "Negarit Branding", then to
+ * "Post Brain" (www.post-brain.com), by editing
  * this file and the `name` in apps/web/wrangler.jsonc (the Worker's identity,
  * which must match the deployed service). The mark needed no change at all —
  * it has no letters in it, which is exactly why it was drawn that way.
@@ -12,14 +13,18 @@
  */
 export const BRANDING = {
 	/** Full product name, used in titles and the wordmark. */
-	name: "Negarit Branding",
+	name: "Post Brain",
 	/** Short form for tight spaces. */
-	shortName: "Negarit",
+	shortName: "Post Brain",
 	/** One line, in the brand voice: outcomes, not AI for its own sake. */
-	tagline: "Launch a brand. Grow it everywhere.",
+	tagline: "Plan it. Approve it. It posts.",
 	/** What the product actually is, for meta description and hero copy. */
 	description:
-		"A team of AI agents that builds and runs your brand — strategy, content, design and distribution, working together so you can launch and grow without a full agency.",
+		"Post Brain learns your brand, plans the week's social posts, and publishes them to Facebook and Instagram once you approve — so posting never quietly stops.",
+	/** Where people write for access, privacy questions and deletion requests. */
+	contactEmail: "hello@post-brain.com",
+	/** The public site. */
+	url: "https://www.post-brain.com",
 	/** Matches the `brand` token, Ultraviolet. Used for browser chrome. */
 	themeColor: "#6a2be0",
 } as const;

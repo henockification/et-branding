@@ -73,8 +73,8 @@ async function call<T>(
 		method,
 		headers: {
 			authorization: `Bearer ${apiKey()}`,
-			"http-referer": "https://negarit.app",
-			"x-title": "Negarit Branding",
+			"http-referer": "https://www.post-brain.com",
+			"x-title": "Post Brain",
 			...(body === undefined ? {} : { "content-type": "application/json" }),
 		},
 		body: body === undefined ? undefined : JSON.stringify(body),

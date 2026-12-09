@@ -1,4 +1,4 @@
-import { MODULES } from "@et/core";
+import type { ModuleKey } from "@et/core";
 import { useQuery } from "@tanstack/react-query";
 import {
 	Link,
@@ -14,22 +14,22 @@ import {
 	Check,
 	ChevronRight,
 	ChevronsUpDown,
-	LayoutDashboard,
-	LayoutGrid,
+	FileText,
+	House,
 	Lock,
 	LogOut,
 	Menu,
 	Monitor,
 	Moon,
 	Plus,
-	Share2,
+	Settings,
 	Shield,
+	Sparkles,
 	Sun,
-	Users,
+	type Users,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { BrandLockup } from "#/components/brand-mark";
-import { ModuleLink } from "#/components/module-link";
 import { ThemeToggle } from "#/components/theme-toggle";
 import { Button } from "#/components/ui/button";
 import {
@@ -44,7 +44,6 @@ import {
 } from "#/components/ui/dropdown-menu";
 import { Sheet, SheetContent } from "#/components/ui/sheet";
 import { signOut } from "#/lib/auth-client";
-import { MODULE_CATALOG } from "#/lib/module-catalog";
 import { organizationsQuery, type Workspace } from "#/lib/queries";
 import { type ThemePreference, useTheme } from "#/lib/theme";
 
@@ -52,8 +51,8 @@ type ShellUser = { name?: string | null; email: string };
 
 /**
  * The signed-in app's frame: a sidebar that follows the workspace in the URL,
- * and a top bar with where-you-are. On small screens the sidebar becomes a
- * drawer behind the menu button.
+ * and a top bar with where-you-are. On phones the sidebar becomes a drawer
+ * behind the menu button, and the main sections sit in a bottom tab bar.
  */
 export function AppShell({
 	user,
@@ -85,8 +84,10 @@ export function AppShell({
 
 			<div className="flex min-h-dvh min-w-0 flex-col">
 				<Topbar onOpenMenu={() => setDrawerOpen(true)} />
-				<div className="flex-1">{children}</div>
+				<div className="flex-1 pb-20 lg:pb-0">{children}</div>
 			</div>
+
+			<MobileTabs />
 		</div>
 	);
 }
@@ -119,22 +120,123 @@ function initials(text: string): string {
 	return letters.toUpperCase() || "?";
 }
 
+/**
+ * The five places in a workspace. Posts and Studio are paid modules; the
+ * rest are always there. Settings gathers Channels, Team and Plan.
+ */
+type Section = "home" | "posts" | "studio" | "brand" | "settings";
+
+const SECTION_NAV: {
+	key: Section;
+	label: string;
+	icon: typeof Users;
+	module?: ModuleKey;
+}[] = [
+	{ key: "home", label: "Home", icon: House },
+	{ key: "posts", label: "Posts", icon: FileText, module: "content" },
+	{ key: "studio", label: "Studio", icon: Sparkles, module: "marketing" },
+	{ key: "brand", label: "Brand", icon: Brain },
+];
+
+/** Which section the URL is in, for highlighting. */
+function useSection(): Section | null {
+	const pathname = useRouterState({ select: (s) => s.location.pathname });
+	if (pathname.startsWith("/content/")) return "posts";
+	if (pathname.startsWith("/marketing/")) return "studio";
+	if (/^\/workspace\/[^/]+\/brand/.test(pathname)) return "brand";
+	if (/^\/workspace\/[^/]+\/(channels|team|modules)/.test(pathname)) {
+		return "settings";
+	}
+	if (/^\/workspace\/[^/]+\/?$/.test(pathname)) return "home";
+	return null;
+}
+
+/** A link to one section of a workspace; a closed module goes to Plan. */
+function SectionLink({
+	orgId,
+	section,
+	className,
+	children,
+	locked,
+}: {
+	orgId: string;
+	section: Section;
+	className?: string;
+	children: ReactNode;
+	locked?: boolean;
+}) {
+	const params = { orgId };
+	if (locked) {
+		return (
+			<Link
+				to="/workspace/$orgId/modules"
+				params={params}
+				className={className}
+			>
+				{children}
+			</Link>
+		);
+	}
+	switch (section) {
+		case "home":
+			return (
+				<Link to="/workspace/$orgId" params={params} className={className}>
+					{children}
+				</Link>
+			);
+		case "posts":
+			return (
+				<Link to="/content/$orgId" params={params} className={className}>
+					{children}
+				</Link>
+			);
+		case "studio":
+			return (
+				<Link to="/marketing/$orgId" params={params} className={className}>
+					{children}
+				</Link>
+			);
+		case "brand":
+			return (
+				<Link
+					to="/workspace/$orgId/brand"
+					params={params}
+					className={className}
+				>
+					{children}
+				</Link>
+			);
+		case "settings":
+			return (
+				<Link
+					to="/workspace/$orgId/channels"
+					params={params}
+					className={className}
+				>
+					{children}
+				</Link>
+			);
+	}
+}
+
 function SidebarContent({ user }: { user: ShellUser }) {
 	const { current, isAdmin } = useCurrentWorkspace();
+	const section = useSection();
+	const usable = current && current.status !== "suspended";
 
 	return (
 		<div className="flex h-full flex-col">
-			<div className="flex h-14 shrink-0 items-center px-brand-4">
+			<div className="flex h-16 shrink-0 items-center px-5">
 				<Link
 					to="/dashboard"
 					className="no-underline"
 					aria-label="All workspaces"
 				>
-					<BrandLockup size={26} />
+					<BrandLockup size={28} />
 				</Link>
 			</div>
 
-			<div className="px-3 pb-2">
+			<div className="px-3 pb-3">
 				<WorkspaceSwitcher />
 			</div>
 
@@ -143,35 +245,73 @@ function SidebarContent({ user }: { user: ShellUser }) {
 				aria-label="Main"
 			>
 				{current ? (
-					<WorkspaceNav org={current} />
+					<WorkspaceNav org={current} section={section} />
 				) : (
-					<NavGroup>
-						<NavItem to="/dashboard" icon={Building2} exact>
-							Workspaces
-						</NavItem>
-					</NavGroup>
+					<ul className="space-y-1">
+						<li>
+							<Link
+								to="/dashboard"
+								className={navItemClass}
+								activeProps={{ className: navItemActiveClass }}
+							>
+								<Building2 className="size-5" aria-hidden />
+								Workspaces
+							</Link>
+						</li>
+					</ul>
 				)}
 
 				{isAdmin ? (
-					<NavGroup label="Platform">
-						<NavItem to="/admin" icon={Shield}>
-							Admin console
-						</NavItem>
-					</NavGroup>
+					<div className="space-y-1">
+						<p className="px-3 pb-1 type-label text-muted-foreground">
+							Platform
+						</p>
+						<ul>
+							<li>
+								<Link
+									to="/admin"
+									className={navItemClass}
+									activeProps={{ className: navItemActiveClass }}
+								>
+									<Shield className="size-5" aria-hidden />
+									Admin console
+								</Link>
+							</li>
+						</ul>
+					</div>
 				) : null}
 			</nav>
 
-			<div className="border-t p-3">
+			<div className="space-y-1 border-t p-3">
+				{usable ? (
+					<SectionLink
+						orgId={current.id}
+						section="settings"
+						className={cn(
+							navItemClass,
+							section === "settings" && navItemActiveClass,
+						)}
+					>
+						<Settings className="size-5" aria-hidden />
+						Settings
+					</SectionLink>
+				) : null}
 				<AccountMenu user={user} />
 			</div>
 		</div>
 	);
 }
 
-function WorkspaceNav({ org }: { org: Workspace }) {
+function WorkspaceNav({
+	org,
+	section,
+}: {
+	org: Workspace;
+	section: Section | null;
+}) {
 	if (org.status === "suspended") {
 		return (
-			<div className="space-y-2 rounded-md border border-destructive/30 bg-destructive/5 p-3">
+			<div className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
 				<p className="flex items-center gap-1.5 type-caption font-semibold text-destructive">
 					<Lock className="size-3.5" aria-hidden /> Workspace suspended
 				</p>
@@ -182,171 +322,111 @@ function WorkspaceNav({ org }: { org: Workspace }) {
 		);
 	}
 
-	const params = { orgId: org.id };
-
 	return (
-		<>
-			<NavGroup>
-				<NavLink
-					to="/workspace/$orgId"
-					params={params}
-					icon={LayoutDashboard}
-					exact
-				>
-					Overview
-				</NavLink>
-				<NavLink to="/workspace/$orgId/brand" params={params} icon={Brain}>
-					Brand Brain
-				</NavLink>
-				<NavLink to="/workspace/$orgId/team" params={params} icon={Users}>
-					Team
-				</NavLink>
-				<NavLink to="/workspace/$orgId/channels" params={params} icon={Share2}>
-					Channels
-				</NavLink>
-			</NavGroup>
-
-			<NavGroup label="Studios">
-				{org.modules.map((state) => {
-					const spec = MODULES[state.module];
-					const Icon = MODULE_CATALOG[state.module].icon;
-
-					if (!state.open) {
-						return (
-							<li key={state.module}>
-								<Link
-									to="/workspace/$orgId/modules"
-									params={params}
-									className={cn(navItemClass, "text-muted-foreground")}
-									title={
-										state.closedReason === "expired"
-											? "Expired — ask us to renew it"
+		<ul className="space-y-1">
+			{SECTION_NAV.map((item) => {
+				const state = item.module
+					? org.modules.find((m) => m.module === item.module)
+					: undefined;
+				const locked = Boolean(item.module && !state?.open);
+				const active = section === item.key;
+				return (
+					<li key={item.key}>
+						<SectionLink
+							orgId={org.id}
+							section={item.key}
+							locked={locked}
+							className={cn(
+								navItemClass,
+								active && navItemActiveClass,
+								locked && "text-muted-foreground",
+							)}
+						>
+							<item.icon className="size-5" aria-hidden />
+							<span className="flex-1 truncate">{item.label}</span>
+							{locked ? (
+								<Lock
+									className="size-3.5"
+									aria-label={
+										state?.closedReason === "expired"
+											? "Expired"
 											: "Not on your plan"
 									}
+								/>
+							) : item.key === "posts" && org.waiting > 0 ? (
+								<span
+									className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[11px] font-bold text-on-brand tabular-nums"
+									title={`${org.waiting} waiting for approval`}
 								>
-									<Icon className="size-4 opacity-60" aria-hidden />
-									<span className="flex-1 truncate">{spec.label}</span>
-									<Lock className="size-3.5" aria-hidden />
-								</Link>
-							</li>
-						);
-					}
-
-					return (
-						<li key={state.module}>
-							<ModuleLink
-								module={state.module}
-								orgId={org.id}
-								className={navItemClass}
-								activeClassName={navItemActiveClass}
-							>
-								<Icon className="size-4" aria-hidden />
-								<span className="flex-1 truncate">{spec.label}</span>
-								{state.credits ? (
-									<span
-										className="rounded-full bg-muted px-1.5 text-[11px] font-semibold text-muted-foreground tabular-nums"
-										title={`${state.credits.remaining} of ${state.credits.monthly} credits left this month`}
-									>
-										{state.credits.remaining}
-									</span>
-								) : null}
-							</ModuleLink>
-						</li>
-					);
-				})}
-				<NavLink
-					to="/workspace/$orgId/modules"
-					params={params}
-					icon={LayoutGrid}
-				>
-					All modules
-				</NavLink>
-			</NavGroup>
-		</>
+									{org.waiting}
+								</span>
+							) : item.key === "studio" && state?.credits ? (
+								<span
+									className="rounded-full bg-muted px-1.5 text-[11px] font-semibold text-muted-foreground tabular-nums"
+									title={`${state.credits.remaining} of ${state.credits.monthly} credits left this month`}
+								>
+									{state.credits.remaining}
+								</span>
+							) : null}
+						</SectionLink>
+					</li>
+				);
+			})}
+		</ul>
 	);
 }
 
 const navItemClass =
-	"flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-sidebar-foreground/80 no-underline transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
+	"flex h-11 items-center gap-3 rounded-lg px-3 text-[15px] font-semibold text-sidebar-foreground/75 no-underline transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
 const navItemActiveClass =
-	"bg-sidebar-accent !text-sidebar-accent-foreground [&>svg:first-child]:text-brand";
+	"bg-sidebar-accent !text-sidebar-accent-foreground font-bold [&>svg:first-child]:text-brand";
 
-function NavGroup({
-	label,
-	children,
-}: {
-	label?: string;
-	children: ReactNode;
-}) {
-	return (
-		<div className="space-y-1">
-			{label ? (
-				<p className="px-2.5 pb-1 type-label text-muted-foreground">{label}</p>
-			) : null}
-			<ul className="space-y-0.5">{children}</ul>
-		</div>
-	);
-}
+/** Phones: the four places used most, always one tap away. */
+function MobileTabs() {
+	const { current } = useCurrentWorkspace();
+	const section = useSection();
+	if (!current || current.status === "suspended") return null;
 
-/** A sidebar link to a page that takes no params. */
-function NavItem({
-	to,
-	icon: Icon,
-	exact,
-	children,
-}: {
-	to: "/dashboard" | "/admin";
-	icon: typeof Users;
-	exact?: boolean;
-	children: ReactNode;
-}) {
-	return (
-		<li>
-			<Link
-				to={to}
-				className={navItemClass}
-				activeProps={{ className: navItemActiveClass }}
-				activeOptions={{ exact }}
-			>
-				<Icon className="size-4" aria-hidden />
-				<span className="truncate">{children}</span>
-			</Link>
-		</li>
-	);
-}
+	const tabs: { key: Section; label: string; icon: typeof Users }[] = [
+		{ key: "home", label: "Home", icon: House },
+		{ key: "posts", label: "Posts", icon: FileText },
+		{ key: "studio", label: "Studio", icon: Sparkles },
+		{ key: "settings", label: "Settings", icon: Settings },
+	];
 
-/** A sidebar link to one of the current workspace's own pages. */
-function NavLink({
-	to,
-	params,
-	icon: Icon,
-	exact,
-	children,
-}: {
-	to:
-		| "/workspace/$orgId"
-		| "/workspace/$orgId/brand"
-		| "/workspace/$orgId/team"
-		| "/workspace/$orgId/channels"
-		| "/workspace/$orgId/modules";
-	params: { orgId: string };
-	icon: typeof Users;
-	exact?: boolean;
-	children: ReactNode;
-}) {
 	return (
-		<li>
-			<Link
-				to={to}
-				params={params}
-				className={navItemClass}
-				activeProps={{ className: navItemActiveClass }}
-				activeOptions={{ exact, includeSearch: false }}
-			>
-				<Icon className="size-4" aria-hidden />
-				<span className="truncate">{children}</span>
-			</Link>
-		</li>
+		<nav
+			aria-label="Sections"
+			className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t bg-card/95 px-2 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
+		>
+			{tabs.map((tab) => {
+				const module = SECTION_NAV.find((n) => n.key === tab.key)?.module;
+				const locked = Boolean(
+					module && !current.modules.find((m) => m.module === module)?.open,
+				);
+				const active = section === tab.key;
+				return (
+					<SectionLink
+						key={tab.key}
+						orgId={current.id}
+						section={tab.key}
+						locked={locked}
+						className={cn(
+							"relative flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg text-xs font-bold no-underline",
+							active ? "text-brand" : "text-muted-foreground",
+						)}
+					>
+						<tab.icon className="size-5" aria-hidden />
+						{tab.label}
+						{tab.key === "posts" && current.waiting > 0 ? (
+							<span className="absolute top-0.5 left-1/2 ml-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-on-brand">
+								{current.waiting}
+							</span>
+						) : null}
+					</SectionLink>
+				);
+			})}
+		</nav>
 	);
 }
 
@@ -528,18 +608,18 @@ function AccountMenu({ user }: { user: ShellUser }) {
 	);
 }
 
-/** Section names for the breadcrumb, by route id. */
+/** Section names for the top bar, by route id. */
 const SECTIONS: Record<string, string> = {
 	"/_authed/dashboard": "Workspaces",
 	"/_authed/admin": "Admin console",
-	"/_authed/workspace/$orgId/": "Overview",
-	"/_authed/workspace/$orgId/brand": "Brand Brain",
-	"/_authed/workspace/$orgId/team": "Team",
-	"/_authed/workspace/$orgId/channels": "Channels",
-	"/_authed/workspace/$orgId/modules": "Modules",
-	"/_authed/content/$orgId": MODULES.content.label,
-	"/_authed/marketing/$orgId/": MODULES.marketing.label,
-	"/_authed/marketing/$orgId/$productId": MODULES.marketing.label,
+	"/_authed/workspace/$orgId/": "Home",
+	"/_authed/workspace/$orgId/brand": "Brand",
+	"/_authed/workspace/$orgId/team": "Settings",
+	"/_authed/workspace/$orgId/channels": "Settings",
+	"/_authed/workspace/$orgId/modules": "Settings",
+	"/_authed/content/$orgId": "Posts",
+	"/_authed/marketing/$orgId/": "Studio",
+	"/_authed/marketing/$orgId/$productId": "Studio",
 };
 
 function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {

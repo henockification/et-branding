@@ -17,6 +17,7 @@ import { z } from "zod";
 import { fail } from "#/server/errors";
 import { readModuleAccess, requireModule } from "#/server/modules";
 import { isPostingPilot } from "#/server/pilot";
+import { loadMetaChannel } from "#/server/social/channels";
 import { afterApproval, settlePublications } from "#/server/social/publish";
 
 const STATUSES = ["draft", "approved", "rejected", "published"] as const;
@@ -108,6 +109,15 @@ export const fetchContentQueue = createServerFn({ method: "GET" })
 						)
 				: [];
 
+		const meta = pilot
+			? await loadMetaChannel(data.orgId).catch(() => null)
+			: null;
+		const autoChannels: string[] = meta
+			? meta.instagram
+				? ["facebook", "instagram"]
+				: ["facebook"]
+			: [];
+
 		const counts = await db
 			.select({
 				status: contentItem.status,
@@ -150,6 +160,8 @@ export const fetchContentQueue = createServerFn({ method: "GET" })
 			canEdit: access.canEdit,
 			/** Automatic posting is on: show "Post now" and what went out. */
 			publishing: pilot,
+			/** Channels the app posts to by itself here; the rest go to Telegram. */
+			autoChannels,
 			items: items.map((item) => ({
 				...item,
 				publications: publications

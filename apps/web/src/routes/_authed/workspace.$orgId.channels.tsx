@@ -1,18 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, notFound } from "@tanstack/react-router";
-import {
-	AlertTriangle,
-	Check,
-	Clock,
-	Facebook,
-	Instagram,
-	Linkedin,
-	Share2,
-	Unplug,
-} from "lucide-react";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { cn } from "cn";
+import { Unplug } from "lucide-react";
+import type { ReactNode } from "react";
 import { z } from "zod";
-import { Page, PageHeader, Panel } from "#/components/page";
-import { Badge } from "#/components/ui/badge";
+import { Page } from "#/components/page";
+import { SettingsHeader } from "#/components/settings-tabs";
+import { SocialLogo, type SocialNetwork } from "#/components/social-logo";
 import { Button } from "#/components/ui/button";
 import { loadWorkspace } from "#/lib/queries";
 import {
@@ -20,6 +14,7 @@ import {
 	disconnectMeta,
 	fetchChannels,
 } from "#/server/social/channels";
+import { fetchPeople } from "#/server/web-invites";
 
 const OUTCOMES = [
 	"connected",
@@ -49,7 +44,7 @@ const NOTICES: Record<
 	},
 	choose: { text: "Signed in. Pick the Page posts should go to.", ok: true },
 	no_pages: {
-		text: "That Facebook account doesn't manage any Pages, or none were shared with Negarit. Connect again and tick the Page.",
+		text: "That Facebook account doesn't manage any Pages, or none were shared with Post Brain. Connect again and tick the Page.",
 		ok: false,
 	},
 	denied: { text: "Facebook sign-in was cancelled.", ok: false },
@@ -71,6 +66,10 @@ function Channels() {
 		queryKey: ["channels", orgId],
 		queryFn: () => fetchChannels({ data: { orgId } }),
 	});
+	const people = useQuery({
+		queryKey: ["people", orgId],
+		queryFn: () => fetchPeople({ data: { orgId } }),
+	});
 	const refresh = () =>
 		queryClient.invalidateQueries({ queryKey: ["channels", orgId] });
 
@@ -86,189 +85,200 @@ function Channels() {
 	const view = channels.data;
 	const notice = meta ? NOTICES[meta] : null;
 	const page = view?.page ?? null;
+	const canManage = view?.canManage ?? false;
 	const startUrl = `/api/integrations/meta/start?orgId=${orgId}`;
+	const me = people.data?.found
+		? people.data.members.find((m) => m.id === people.data.myMemberId)
+		: undefined;
+	const lapsed = page !== null && page.status !== "connected";
 
 	return (
 		<Page>
-			<PageHeader
-				icon={Share2}
-				kicker="Channels"
-				title="Where posts go out"
-				description="Connect your social accounts and approved posts are published for you on their planned day at 10:00. Nothing goes out without an approval. Anything that can't be posted automatically still comes to Telegram to post by hand."
-			/>
+			<SettingsHeader orgId={orgId} active="channels">
+				Approved posts go out by themselves at 10:00 on their day. Nothing goes
+				out without an approval, and anything that can't be posted automatically
+				comes to you on Telegram to post by hand.
+			</SettingsHeader>
 
 			{notice ? (
 				<p
-					className={
+					className={cn(
+						"type-body rounded-xl border p-3.5",
 						notice.ok
-							? "type-body rounded-md border border-primary/40 p-3 text-primary"
-							: "type-body rounded-md border border-destructive/40 p-3 text-destructive"
-					}
+							? "border-posted/30 bg-posted-wash text-posted"
+							: "border-destructive/30 bg-destructive/5 text-destructive",
+					)}
 				>
 					{notice.text}
 				</p>
 			) : null}
 
 			{view && !view.pilot ? (
-				<p className="type-body rounded-md border border-dashed p-3 text-muted-foreground">
+				<p className="type-body rounded-xl border border-dashed p-3.5 text-muted-foreground">
 					Automatic posting is being piloted and isn't switched on for this
 					workspace yet. You can connect now; posts keep coming to Telegram
 					until it is.
 				</p>
 			) : null}
 
-			<div className="grid gap-brand-6 lg:grid-cols-2">
-				<Panel
-					title="Facebook & Instagram"
-					description="One Facebook sign-in connects a Page and the Instagram professional account linked to it."
-					actions={
-						page ? (
-							page.status === "connected" ? (
-								<Badge variant="success">
-									<Check aria-hidden /> Connected
-								</Badge>
-							) : (
-								<Badge variant="destructive">
-									<AlertTriangle aria-hidden /> Reconnect needed
-								</Badge>
-							)
+			<ul className="space-y-3">
+				<ChannelRow
+					network="facebook"
+					name={page ? `Facebook Page · ${page.name}` : "Facebook Page"}
+					detail={
+						page
+							? "Posts, photos and videos go out automatically."
+							: "Not connected. Facebook posts come to Telegram to post by hand."
+					}
+					state={!page ? "off" : lapsed ? "lapsed" : "on"}
+					action={
+						canManage ? (
+							<Button asChild variant={page && !lapsed ? "outline" : "default"}>
+								<a href={startUrl}>
+									{!page ? "Connect" : lapsed ? "Reconnect" : "Change"}
+								</a>
+							</Button>
 						) : null
 					}
+				/>
+				<ChannelRow
+					network="instagram"
+					name={
+						page?.instagram ? `Instagram · @${page.instagram}` : "Instagram"
+					}
+					detail={
+						page?.hasInstagram
+							? "Linked to the Facebook Page. Photos and Reels go out automatically."
+							: page
+								? "No Instagram account is linked to this Page. Link one in the Page's settings, then reconnect."
+								: "Connects together with the Facebook Page it's linked to."
+					}
+					state={!page?.hasInstagram ? "off" : lapsed ? "lapsed" : "on"}
+				/>
+				<ChannelRow
+					network="telegram"
+					name="Your Telegram"
+					detail="Drafts, approvals and \u201cit's live\u201d messages arrive here."
+					state={me?.onTelegram ? "on" : "off"}
+					action={
+						<Button asChild variant="outline">
+							<Link to="/workspace/$orgId/team" params={{ orgId }}>
+								{me?.onTelegram ? "Manage" : "Connect"}
+							</Link>
+						</Button>
+					}
+				/>
+				<ChannelRow
+					network="linkedin"
+					name="LinkedIn company page"
+					detail="Waiting on LinkedIn's approval. LinkedIn posts come to Telegram meanwhile."
+					state="soon"
+				/>
+				<ChannelRow
+					network="tiktok"
+					name="TikTok"
+					detail="Waiting on TikTok's review. Videos come to Telegram meanwhile."
+					state="soon"
+				/>
+			</ul>
+
+			{canManage && !page && view && view.choices.length > 0 ? (
+				<fieldset className="space-y-2 rounded-2xl border bg-card p-brand-4 sm:p-brand-6">
+					<legend className="px-1 type-title">
+						Signed in as {view.signedInAs}. Which Page should posts go to?
+					</legend>
+					{view.choices.map((choice) => (
+						<Button
+							key={choice.id}
+							variant="outline"
+							className="h-auto w-full justify-between py-3"
+							disabled={choose.isPending}
+							onClick={() => choose.mutate(choice.id)}
+						>
+							<span>{choice.name}</span>
+							<span className="type-caption text-muted-foreground">
+								{choice.instagram
+									? `+ Instagram${choice.instagram.username ? ` @${choice.instagram.username}` : ""}`
+									: "Facebook only"}
+							</span>
+						</Button>
+					))}
+				</fieldset>
+			) : null}
+
+			{canManage && (page || view?.signedInAs) ? (
+				<Button
+					variant="ghost"
+					className="text-destructive hover:text-destructive"
+					disabled={disconnect.isPending}
+					onClick={() => {
+						if (
+							window.confirm(
+								"Disconnect Facebook and Instagram? Posts will come to Telegram to post by hand.",
+							)
+						) {
+							disconnect.mutate();
+						}
+					}}
 				>
-					<div className="space-y-brand-4">
-						{page ? (
-							<ul className="space-y-2">
-								<li className="flex items-center gap-2">
-									<Facebook
-										className="size-4 text-muted-foreground"
-										aria-hidden
-									/>
-									<span className="type-body">{page.name}</span>
-								</li>
-								<li className="flex items-center gap-2">
-									<Instagram
-										className="size-4 text-muted-foreground"
-										aria-hidden
-									/>
-									<span className="type-body">
-										{page.hasInstagram ? (
-											`@${page.instagram ?? "linked account"}`
-										) : (
-											<span className="text-muted-foreground">
-												No Instagram account is linked to this Page. Link one in
-												the Page's settings, then connect again.
-											</span>
-										)}
-									</span>
-								</li>
-							</ul>
-						) : (
-							<p className="type-body text-muted-foreground">
-								Not connected. Facebook and Instagram posts come to Telegram to
-								post by hand.
-							</p>
-						)}
+					<Unplug aria-hidden /> Disconnect Facebook and Instagram
+				</Button>
+			) : null}
 
-						{view?.canManage && !page && view.choices.length > 0 ? (
-							<fieldset className="space-y-2">
-								<legend className="type-label mb-2">
-									Signed in as {view.signedInAs}. Which Page?
-								</legend>
-								{view.choices.map((choice) => (
-									<Button
-										key={choice.id}
-										variant="outline"
-										className="w-full justify-between"
-										disabled={choose.isPending}
-										onClick={() => choose.mutate(choice.id)}
-									>
-										<span>{choice.name}</span>
-										<span className="type-caption text-muted-foreground">
-											{choice.instagram
-												? `+ Instagram${choice.instagram.username ? ` @${choice.instagram.username}` : ""}`
-												: "Facebook only"}
-										</span>
-									</Button>
-								))}
-							</fieldset>
-						) : null}
+			{view && !canManage ? (
+				<p className="type-caption text-muted-foreground">
+					Only a workspace owner can connect or change channels.
+				</p>
+			) : null}
 
-						{view?.canManage ? (
-							<div className="flex flex-wrap gap-2">
-								<Button asChild variant={page ? "outline" : "default"}>
-									<a href={startUrl}>
-										<Facebook aria-hidden />
-										{page
-											? "Reconnect or change Page"
-											: "Connect with Facebook"}
-									</a>
-								</Button>
-								{page || view.signedInAs ? (
-									<Button
-										variant="ghost"
-										disabled={disconnect.isPending}
-										onClick={() => {
-											if (
-												window.confirm(
-													"Disconnect Facebook and Instagram? Posts will come to Telegram to post by hand.",
-												)
-											) {
-												disconnect.mutate();
-											}
-										}}
-									>
-										<Unplug aria-hidden /> Disconnect
-									</Button>
-								) : null}
-							</div>
-						) : (
-							<p className="type-caption text-muted-foreground">
-								Only a workspace owner can connect or change channels.
-							</p>
-						)}
-
-						{choose.isError || disconnect.isError ? (
-							<p className="type-caption text-destructive">
-								{(choose.error ?? disconnect.error)?.message}
-							</p>
-						) : null}
-					</div>
-				</Panel>
-
-				<Panel
-					title="Coming next"
-					description="These need approval from the platform before an app may post for you."
-				>
-					<ul className="space-y-3">
-						<li className="flex items-start gap-2">
-							<Linkedin
-								className="mt-0.5 size-4 text-muted-foreground"
-								aria-hidden
-							/>
-							<div>
-								<p className="type-body">LinkedIn company pages</p>
-								<p className="type-caption text-muted-foreground">
-									Waiting on LinkedIn's review. Until then, LinkedIn posts come
-									to Telegram.
-								</p>
-							</div>
-						</li>
-						<li className="flex items-start gap-2">
-							<Clock
-								className="mt-0.5 size-4 text-muted-foreground"
-								aria-hidden
-							/>
-							<div>
-								<p className="type-body">TikTok</p>
-								<p className="type-caption text-muted-foreground">
-									Waiting on TikTok's audit. Until then, TikTok videos come to
-									Telegram.
-								</p>
-							</div>
-						</li>
-					</ul>
-				</Panel>
-			</div>
+			{choose.isError || disconnect.isError ? (
+				<p className="type-caption text-destructive">
+					{(choose.error ?? disconnect.error)?.message}
+				</p>
+			) : null}
 		</Page>
+	);
+}
+
+const STATE = {
+	on: { label: "Connected", className: "bg-posted-wash text-posted" },
+	lapsed: {
+		label: "Reconnect needed",
+		className: "bg-destructive/10 text-destructive",
+	},
+	off: { label: "Not connected", className: "bg-muted text-muted-foreground" },
+	soon: { label: "Coming soon", className: "bg-muted text-muted-foreground" },
+};
+
+function ChannelRow({
+	network,
+	name,
+	detail,
+	state,
+	action,
+}: {
+	network: SocialNetwork;
+	name: string;
+	detail: string;
+	state: keyof typeof STATE;
+	action?: ReactNode;
+}) {
+	return (
+		<li className="flex flex-wrap items-center gap-4 rounded-2xl border bg-card px-brand-4 py-4 sm:px-brand-6">
+			<SocialLogo network={network} size={40} className="shrink-0" />
+			<div className="min-w-0 flex-[1_1_14rem] space-y-0.5">
+				<p className="font-bold">{name}</p>
+				<p className="type-caption text-muted-foreground">{detail}</p>
+			</div>
+			<span
+				className={cn(
+					"rounded-full px-2.5 py-1 text-xs font-bold",
+					STATE[state].className,
+				)}
+			>
+				{STATE[state].label}
+			</span>
+			{action}
+		</li>
 	);
 }

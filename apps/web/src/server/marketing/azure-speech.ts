@@ -72,7 +72,7 @@ export async function synthesizeAzure(input: {
 				"Ocp-Apim-Subscription-Key": key,
 				"Content-Type": "application/ssml+xml",
 				"X-Microsoft-OutputFormat": "audio-24khz-96kbitrate-mono-mp3",
-				"User-Agent": "negarit-branding",
+				"User-Agent": "post-brain",
 			},
 			body: ssml({
 				voice: input.voice,

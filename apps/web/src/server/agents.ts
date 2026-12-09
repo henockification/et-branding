@@ -12,7 +12,7 @@ const smokeAgent = defineAgent({
 	id: "smoke",
 	tier: "cheap",
 	instructions:
-		"You are a wiring check for the ET Branding app. Answer in one short sentence.",
+		"You are a wiring check for the Post Brain app. Answer in one short sentence.",
 	maxSteps: 1,
 });
 

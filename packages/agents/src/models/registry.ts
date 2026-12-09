@@ -32,8 +32,8 @@ function getProvider(): ReturnType<typeof createOpenRouter> {
 			headers: {
 				// Attribution on OpenRouter's leaderboards; harmless, and it makes
 				// this app's usage identifiable in their dashboard.
-				"HTTP-Referer": "https://negarit-branding.henockmelisse.workers.dev",
-				"X-Title": "Negarit Branding",
+				"HTTP-Referer": "https://www.post-brain.com",
+				"X-Title": "Post Brain",
 			},
 		});
 	}

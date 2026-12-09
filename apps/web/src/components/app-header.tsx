@@ -22,10 +22,10 @@ export function AppHeader() {
 					aria-label="Main"
 				>
 					<a
-						href="/#modules"
+						href="/#features"
 						className="text-muted-foreground no-underline transition-colors hover:text-foreground"
 					>
-						Modules
+						Features
 					</a>
 					<a
 						href="/#how-it-works"

@@ -1,9 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { Check, Copy, Send, Users } from "lucide-react";
+import { Check, Copy, Send } from "lucide-react";
 import { useState } from "react";
-import { Page, PageHeader, Panel } from "#/components/page";
+import { Page, Panel } from "#/components/page";
 import { People } from "#/components/people";
+import { SettingsHeader } from "#/components/settings-tabs";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { loadWorkspace, organizationsQuery } from "#/lib/queries";
@@ -26,12 +27,10 @@ function Team() {
 
 	return (
 		<Page>
-			<PageHeader
-				icon={Users}
-				kicker="Team"
-				title="People"
-				description="Who can see and review this workspace's content. One list for the web and Telegram."
-			/>
+			<SettingsHeader orgId={orgId} active="team">
+				Who can see and approve this workspace's posts. One list for the web and
+				Telegram.
+			</SettingsHeader>
 
 			<div className="grid gap-brand-6 lg:grid-cols-3">
 				<div className="lg:col-span-2">

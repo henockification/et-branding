@@ -1,4 +1,13 @@
-import { brandProfile, desc, eq, getDb, organization, orgMember } from "@et/db";
+import {
+	brandProfile,
+	contentItem,
+	desc,
+	eq,
+	getDb,
+	organization,
+	orgMember,
+	sql,
+} from "@et/db";
 import { createServerFn } from "@tanstack/react-start";
 import { requireViewer } from "#/server/access";
 import { moduleStates } from "#/server/modules";
@@ -25,6 +34,8 @@ export const listOrganizations = createServerFn({ method: "GET" }).handler(
 				brandName: brandProfile.name,
 				brandSummary: brandProfile.summary,
 				createdAt: organization.createdAt,
+				/** Drafts waiting for a decision: the badge on Posts. */
+				waiting: sql<number>`(select count(*)::int from ${contentItem} where ${contentItem.orgId} = ${organization.id} and ${contentItem.status} = 'draft')`,
 			})
 			.from(orgMember)
 			.innerJoin(organization, eq(organization.id, orgMember.orgId))

@@ -20,11 +20,17 @@ export function DraftActions({
 	itemId,
 	body,
 	status,
+	approveLabel = "Approve",
+	stacked = false,
 }: {
 	orgId: string;
 	itemId: string;
 	body: string;
 	status: string;
+	/** Says what approving does here, e.g. "Approve and post". */
+	approveLabel?: string;
+	/** Full-width buttons, one per row: the review screen's action column. */
+	stacked?: boolean;
 }) {
 	const router = useRouter();
 	const [mode, setMode] = useState<Mode>("idle");
@@ -119,40 +125,50 @@ export function DraftActions({
 		);
 	}
 
+	const size = stacked ? "lg" : "sm";
 	return (
 		<div className="space-y-2">
-			<div className="flex flex-wrap items-center gap-2">
+			<div
+				className={
+					stacked
+						? "flex flex-col gap-2 [&>button]:w-full"
+						: "flex flex-wrap items-center gap-2"
+				}
+			>
 				{status === "draft" ? (
 					<Button
-						size="sm"
+						size={size}
 						disabled={busy}
 						onClick={() => decide.mutate("approved")}
 					>
 						<Check aria-hidden />
-						{decide.isPending ? "Approving…" : "Approve"}
+						{decide.isPending ? "Approving…" : approveLabel}
 					</Button>
 				) : null}
 				{status !== "published" ? (
 					<Button
-						size="sm"
-						variant="secondary"
+						size={size}
+						variant={stacked ? "outline" : "secondary"}
 						disabled={busy}
 						onClick={() => {
 							setText(body);
 							setMode("editing");
 						}}
 					>
-						<Pencil aria-hidden /> Edit
+						<Pencil aria-hidden /> Edit text
 					</Button>
 				) : null}
 				{status === "draft" ? (
 					<Button
-						size="sm"
+						size={size}
 						variant="ghost"
+						className={
+							stacked ? "text-destructive hover:text-destructive" : undefined
+						}
 						disabled={busy}
 						onClick={() => setMode("rejecting")}
 					>
-						<X aria-hidden /> Reject
+						<X aria-hidden /> {stacked ? "Reject and say why" : "Reject"}
 					</Button>
 				) : null}
 			</div>

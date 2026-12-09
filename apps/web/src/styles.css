@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 @import 'tailwindcss';
 @plugin '@tailwindcss/typography';
 
@@ -7,10 +7,10 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Tokens from the ET Branding design system, copied exactly — do not round or
- * re-derive these values. Ultraviolet is the base; spark lime is the
- * counterpoint and is rationed to one moment per screen. Even the neutrals are
- * violet-tinted so nothing on the page reads as off-brand grey.
+ * Post Brain tokens. Ultraviolet is the one accent; the neutrals are a calm,
+ * barely-violet grey so the purple carries meaning (what to press, where you
+ * are) instead of tinting everything. Status colours are fixed: amber = needs
+ * you, violet = scheduled, green = posted.
  */
 :root {
   --brand: #6a2be0;
@@ -18,12 +18,18 @@
   --brand-soft: #a77bff;
   --brand-wash: #ede5ff;
   --spark: #c8f03c;
-  --ink: #160935;
-  --muted-ink: #5e5478;
-  --surface: #f7f4fd;
+  --ink: #17132b;
+  --muted-ink: #625c78;
+  --surface: #f7f6fb;
   --surface-raised: #ffffff;
   --on-brand: #ffffff;
-  --hairline: #ddd3f5;
+  --hairline: #e9e4f3;
+
+  /* Status: needs you, scheduled, posted. */
+  --needs: #8a5300;
+  --needs-wash: #fff1d6;
+  --posted: #17663f;
+  --posted-wash: #e3f5ea;
 
   /* shadcn's token names, mapped onto the brand tokens above. */
   --background: var(--surface);
@@ -37,7 +43,7 @@
   --primary-foreground: var(--on-brand);
   --secondary: var(--brand-wash);
   --secondary-foreground: var(--brand-deep);
-  --muted: var(--brand-wash);
+  --muted: #f3f1f8;
   --muted-foreground: var(--muted-ink);
   --accent: var(--brand-wash);
   --accent-foreground: var(--brand-deep);
@@ -81,11 +87,22 @@
 
   --destructive: #ff5c7a;
   --destructive-foreground: #160935;
+
+  --muted: #241446;
+  --needs: #ffc565;
+  --needs-wash: #3a2a0a;
+  --posted: #6fdca0;
+  --posted-wash: #0d3321;
 }
 
 @theme inline {
-  --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
-  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+
+  --color-needs: var(--needs);
+  --color-needs-wash: var(--needs-wash);
+  --color-posted: var(--posted);
+  --color-posted-wash: var(--posted-wash);
 
   --color-brand: var(--brand);
   --color-brand-deep: var(--brand-deep);
@@ -224,16 +241,17 @@
 
   .type-heading {
     font-family: var(--font-display);
-    font-size: 28px;
-    line-height: 34px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-size: 30px;
+    line-height: 36px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
   }
 
   .type-title {
     font-size: 18px;
     line-height: 26px;
-    font-weight: 600;
+    font-weight: 700;
+    letter-spacing: -0.01em;
   }
 
   .type-body {
@@ -256,13 +274,10 @@
     text-transform: uppercase;
   }
 
-  /*
-   * The wordmark beside the mark: Space Grotesk Bold at −2% tracking, its cap
-   * height about 40% of the mark's height, one dot-width to the right.
-   */
+  /* The wordmark beside the mark: Plus Jakarta Sans ExtraBold, tight. */
   .wordmark {
     font-family: var(--font-display);
-    font-weight: 700;
+    font-weight: 800;
     letter-spacing: -0.02em;
     color: var(--ink);
   }
