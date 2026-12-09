@@ -10,6 +10,7 @@ import {
 	ImageIcon,
 	Lock,
 	PauseCircle,
+	Plus,
 	Type,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -175,17 +176,28 @@ function ActiveHome({ org }: { org: Workspace }) {
 								: "You're all caught up. Approved posts go out by themselves at 10:00 on their day."}
 					</p>
 				</div>
-				{content?.open && org.waiting > 0 ? (
-					<Button asChild size="lg">
-						<Link
-							to="/content/$orgId"
-							params={{ orgId }}
-							search={{ status: "draft" }}
-						>
-							Review {org.waiting} post{org.waiting === 1 ? "" : "s"}
-							<ArrowRight aria-hidden />
-						</Link>
-					</Button>
+				{content?.open ? (
+					<div className="flex flex-wrap gap-2">
+						{org.role !== "member" ? (
+							<Button asChild size="lg" variant="outline">
+								<Link to="/content/$orgId/new" params={{ orgId }}>
+									<Plus aria-hidden /> New post
+								</Link>
+							</Button>
+						) : null}
+						{org.waiting > 0 ? (
+							<Button asChild size="lg">
+								<Link
+									to="/content/$orgId"
+									params={{ orgId }}
+									search={{ status: "draft" }}
+								>
+									Review {org.waiting} post{org.waiting === 1 ? "" : "s"}
+									<ArrowRight aria-hidden />
+								</Link>
+							</Button>
+						) : null}
+					</div>
 				) : null}
 			</header>
 

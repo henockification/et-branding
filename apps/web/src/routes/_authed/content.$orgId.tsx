@@ -6,6 +6,7 @@ import {
 	GraduationCap,
 	ImageIcon,
 	Inbox,
+	Plus,
 	Type,
 } from "lucide-react";
 import { z } from "zod";
@@ -14,6 +15,7 @@ import { EmptyState, Page } from "#/components/page";
 import { channelLabel, PostMedia } from "#/components/post-media";
 import { PublishStatus } from "#/components/publish-status";
 import { ChannelTag } from "#/components/social-logo";
+import { Button } from "#/components/ui/button";
 import { type ContentStatus, fetchContentQueue } from "#/server/content-queue";
 
 const STATUSES = ["draft", "approved", "published", "rejected"] as const;
@@ -101,7 +103,16 @@ function Posts() {
 	return (
 		<Page width="wide">
 			<header className="space-y-brand-4">
-				<h1 className="type-heading">Posts</h1>
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<h1 className="type-heading">Posts</h1>
+					{data.canEdit ? (
+						<Button asChild>
+							<Link to="/content/$orgId/new" params={{ orgId }}>
+								<Plus aria-hidden /> New post
+							</Link>
+						</Button>
+					) : null}
+				</div>
 				<nav aria-label="Filter posts" className="flex flex-wrap gap-2">
 					{TABS.map((tab) => {
 						const active = search.status === tab.value;

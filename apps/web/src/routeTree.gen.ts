@@ -29,6 +29,7 @@ import { Route as ApiMarketingProductsRouteImport } from './routes/api/marketing
 import { Route as ApiMediaItemIdRouteImport } from './routes/api/media/$itemId'
 import { Route as ApiPublicMediaTokenRouteImport } from './routes/api/public-media/$token'
 import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
+import { Route as AuthedContentOrgIdNewRouteImport } from './routes/_authed/content.$orgId_.new'
 import { Route as AuthedMarketingOrgIdIndexRouteImport } from './routes/_authed/marketing.$orgId.index'
 import { Route as AuthedMarketingOrgIdProductIdRouteImport } from './routes/_authed/marketing.$orgId.$productId'
 import { Route as AuthedWorkspaceOrgIdIndexRouteImport } from './routes/_authed/workspace.$orgId.index'
@@ -38,6 +39,7 @@ import { Route as AuthedWorkspaceOrgIdModulesRouteImport } from './routes/_authe
 import { Route as AuthedWorkspaceOrgIdTeamRouteImport } from './routes/_authed/workspace.$orgId.team'
 import { Route as ApiBrandAssetAssetIdRouteImport } from './routes/api/brand/asset.$assetId'
 import { Route as ApiBrandKitOrgIdRouteImport } from './routes/api/brand/kit.$orgId'
+import { Route as ApiContentImageItemIdRouteImport } from './routes/api/content/image.$itemId'
 import { Route as ApiContentVideoItemIdRouteImport } from './routes/api/content/video.$itemId'
 import { Route as ApiIntegrationsMetaCallbackRouteImport } from './routes/api/integrations/meta.callback'
 import { Route as ApiIntegrationsMetaStartRouteImport } from './routes/api/integrations/meta.start'
@@ -144,6 +146,11 @@ const ApiTelegramWebhookRoute = ApiTelegramWebhookRouteImport.update({
   path: '/api/telegram/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthedContentOrgIdNewRoute = AuthedContentOrgIdNewRouteImport.update({
+  id: '/content/$orgId_/new',
+  path: '/content/$orgId/new',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedMarketingOrgIdIndexRoute =
   AuthedMarketingOrgIdIndexRouteImport.update({
     id: '/marketing/$orgId/',
@@ -196,6 +203,11 @@ const ApiBrandKitOrgIdRoute = ApiBrandKitOrgIdRouteImport.update({
   path: '/api/brand/kit/$orgId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiContentImageItemIdRoute = ApiContentImageItemIdRouteImport.update({
+  id: '/api/content/image/$itemId',
+  path: '/api/content/image/$itemId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiContentVideoItemIdRoute = ApiContentVideoItemIdRouteImport.update({
   id: '/api/content/video/$itemId',
   path: '/api/content/video/$itemId',
@@ -246,6 +258,7 @@ export interface FileRoutesByFullPath {
   '/api/media/$itemId': typeof ApiMediaItemIdRoute
   '/api/public-media/$token': typeof ApiPublicMediaTokenRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
+  '/content/$orgId/new': typeof AuthedContentOrgIdNewRoute
   '/marketing/$orgId/$productId': typeof AuthedMarketingOrgIdProductIdRoute
   '/workspace/$orgId/brand': typeof AuthedWorkspaceOrgIdBrandRoute
   '/workspace/$orgId/channels': typeof AuthedWorkspaceOrgIdChannelsRoute
@@ -253,6 +266,7 @@ export interface FileRoutesByFullPath {
   '/workspace/$orgId/team': typeof AuthedWorkspaceOrgIdTeamRoute
   '/api/brand/asset/$assetId': typeof ApiBrandAssetAssetIdRoute
   '/api/brand/kit/$orgId': typeof ApiBrandKitOrgIdRoute
+  '/api/content/image/$itemId': typeof ApiContentImageItemIdRoute
   '/api/content/video/$itemId': typeof ApiContentVideoItemIdRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
@@ -281,6 +295,7 @@ export interface FileRoutesByTo {
   '/api/media/$itemId': typeof ApiMediaItemIdRoute
   '/api/public-media/$token': typeof ApiPublicMediaTokenRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
+  '/content/$orgId/new': typeof AuthedContentOrgIdNewRoute
   '/marketing/$orgId/$productId': typeof AuthedMarketingOrgIdProductIdRoute
   '/workspace/$orgId/brand': typeof AuthedWorkspaceOrgIdBrandRoute
   '/workspace/$orgId/channels': typeof AuthedWorkspaceOrgIdChannelsRoute
@@ -288,6 +303,7 @@ export interface FileRoutesByTo {
   '/workspace/$orgId/team': typeof AuthedWorkspaceOrgIdTeamRoute
   '/api/brand/asset/$assetId': typeof ApiBrandAssetAssetIdRoute
   '/api/brand/kit/$orgId': typeof ApiBrandKitOrgIdRoute
+  '/api/content/image/$itemId': typeof ApiContentImageItemIdRoute
   '/api/content/video/$itemId': typeof ApiContentVideoItemIdRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
@@ -318,6 +334,7 @@ export interface FileRoutesById {
   '/api/media/$itemId': typeof ApiMediaItemIdRoute
   '/api/public-media/$token': typeof ApiPublicMediaTokenRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
+  '/_authed/content/$orgId_/new': typeof AuthedContentOrgIdNewRoute
   '/_authed/marketing/$orgId/$productId': typeof AuthedMarketingOrgIdProductIdRoute
   '/_authed/workspace/$orgId/brand': typeof AuthedWorkspaceOrgIdBrandRoute
   '/_authed/workspace/$orgId/channels': typeof AuthedWorkspaceOrgIdChannelsRoute
@@ -325,6 +342,7 @@ export interface FileRoutesById {
   '/_authed/workspace/$orgId/team': typeof AuthedWorkspaceOrgIdTeamRoute
   '/api/brand/asset/$assetId': typeof ApiBrandAssetAssetIdRoute
   '/api/brand/kit/$orgId': typeof ApiBrandKitOrgIdRoute
+  '/api/content/image/$itemId': typeof ApiContentImageItemIdRoute
   '/api/content/video/$itemId': typeof ApiContentVideoItemIdRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
@@ -355,6 +373,7 @@ export interface FileRouteTypes {
     | '/api/media/$itemId'
     | '/api/public-media/$token'
     | '/api/telegram/webhook'
+    | '/content/$orgId/new'
     | '/marketing/$orgId/$productId'
     | '/workspace/$orgId/brand'
     | '/workspace/$orgId/channels'
@@ -362,6 +381,7 @@ export interface FileRouteTypes {
     | '/workspace/$orgId/team'
     | '/api/brand/asset/$assetId'
     | '/api/brand/kit/$orgId'
+    | '/api/content/image/$itemId'
     | '/api/content/video/$itemId'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
@@ -390,6 +410,7 @@ export interface FileRouteTypes {
     | '/api/media/$itemId'
     | '/api/public-media/$token'
     | '/api/telegram/webhook'
+    | '/content/$orgId/new'
     | '/marketing/$orgId/$productId'
     | '/workspace/$orgId/brand'
     | '/workspace/$orgId/channels'
@@ -397,6 +418,7 @@ export interface FileRouteTypes {
     | '/workspace/$orgId/team'
     | '/api/brand/asset/$assetId'
     | '/api/brand/kit/$orgId'
+    | '/api/content/image/$itemId'
     | '/api/content/video/$itemId'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
@@ -426,6 +448,7 @@ export interface FileRouteTypes {
     | '/api/media/$itemId'
     | '/api/public-media/$token'
     | '/api/telegram/webhook'
+    | '/_authed/content/$orgId_/new'
     | '/_authed/marketing/$orgId/$productId'
     | '/_authed/workspace/$orgId/brand'
     | '/_authed/workspace/$orgId/channels'
@@ -433,6 +456,7 @@ export interface FileRouteTypes {
     | '/_authed/workspace/$orgId/team'
     | '/api/brand/asset/$assetId'
     | '/api/brand/kit/$orgId'
+    | '/api/content/image/$itemId'
     | '/api/content/video/$itemId'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
@@ -462,6 +486,7 @@ export interface RootRouteChildren {
   ApiTelegramWebhookRoute: typeof ApiTelegramWebhookRoute
   ApiBrandAssetAssetIdRoute: typeof ApiBrandAssetAssetIdRoute
   ApiBrandKitOrgIdRoute: typeof ApiBrandKitOrgIdRoute
+  ApiContentImageItemIdRoute: typeof ApiContentImageItemIdRoute
   ApiContentVideoItemIdRoute: typeof ApiContentVideoItemIdRoute
   ApiIntegrationsMetaCallbackRoute: typeof ApiIntegrationsMetaCallbackRoute
   ApiIntegrationsMetaStartRoute: typeof ApiIntegrationsMetaStartRoute
@@ -611,6 +636,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTelegramWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authed/content/$orgId_/new': {
+      id: '/_authed/content/$orgId_/new'
+      path: '/content/$orgId/new'
+      fullPath: '/content/$orgId/new'
+      preLoaderRoute: typeof AuthedContentOrgIdNewRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/marketing/$orgId/': {
       id: '/_authed/marketing/$orgId/'
       path: '/marketing/$orgId'
@@ -674,6 +706,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiBrandKitOrgIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/content/image/$itemId': {
+      id: '/api/content/image/$itemId'
+      path: '/api/content/image/$itemId'
+      fullPath: '/api/content/image/$itemId'
+      preLoaderRoute: typeof ApiContentImageItemIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/content/video/$itemId': {
       id: '/api/content/video/$itemId'
       path: '/api/content/video/$itemId'
@@ -716,6 +755,7 @@ interface AuthedRouteChildren {
   AuthedAdminRoute: typeof AuthedAdminRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedContentOrgIdRoute: typeof AuthedContentOrgIdRoute
+  AuthedContentOrgIdNewRoute: typeof AuthedContentOrgIdNewRoute
   AuthedMarketingOrgIdProductIdRoute: typeof AuthedMarketingOrgIdProductIdRoute
   AuthedWorkspaceOrgIdBrandRoute: typeof AuthedWorkspaceOrgIdBrandRoute
   AuthedWorkspaceOrgIdChannelsRoute: typeof AuthedWorkspaceOrgIdChannelsRoute
@@ -729,6 +769,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedAdminRoute: AuthedAdminRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedContentOrgIdRoute: AuthedContentOrgIdRoute,
+  AuthedContentOrgIdNewRoute: AuthedContentOrgIdNewRoute,
   AuthedMarketingOrgIdProductIdRoute: AuthedMarketingOrgIdProductIdRoute,
   AuthedWorkspaceOrgIdBrandRoute: AuthedWorkspaceOrgIdBrandRoute,
   AuthedWorkspaceOrgIdChannelsRoute: AuthedWorkspaceOrgIdChannelsRoute,
@@ -761,6 +802,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTelegramWebhookRoute: ApiTelegramWebhookRoute,
   ApiBrandAssetAssetIdRoute: ApiBrandAssetAssetIdRoute,
   ApiBrandKitOrgIdRoute: ApiBrandKitOrgIdRoute,
+  ApiContentImageItemIdRoute: ApiContentImageItemIdRoute,
   ApiContentVideoItemIdRoute: ApiContentVideoItemIdRoute,
   ApiIntegrationsMetaCallbackRoute: ApiIntegrationsMetaCallbackRoute,
   ApiIntegrationsMetaStartRoute: ApiIntegrationsMetaStartRoute,
