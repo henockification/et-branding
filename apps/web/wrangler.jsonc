@@ -8,11 +8,13 @@
   // Our own entry, not Start's default: Start exports only `fetch`, and cron
   // triggers are delivered to `scheduled`. See src/worker.ts.
   "main": "src/worker.ts",
-  // Monday 06:00 UTC is 09:00 in Addis — the plan lands before the week starts.
-  // Every 5 minutes: finish Marketing Studio promos whose webhook never came,
-  // make one planned post's image, and run one workspace's daily check (from
-  // 08:00 Addis). One at a time keeps each run inside the free plan's limits.
-  "triggers": { "crons": ["0 6 * * 1", "0 4 * * *", "0 5 * * *"] },
+  // Times are UTC; Addis is +3. Never a frequent tick: each run wakes the
+  // database, and the free Neon plan bills compute while it is awake.
+  // - Monday 06:00: the weekly plan (09:00 Addis).
+  // - Daily 04:00: post images (07:00 Addis).
+  // - Daily 05:00: the daily check on Telegram (08:00 Addis).
+  // - Daily 07:00: publish today's approved posts to Facebook/Instagram (10:00 Addis).
+  "triggers": { "crons": ["0 6 * * 1", "0 4 * * *", "0 5 * * *", "0 7 * * *"] },
   "observability": {
     "enabled": true
   },

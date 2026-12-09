@@ -6,12 +6,13 @@ import { fillPostImages } from "#/server/content-images";
 import { settleStalePostImages } from "#/server/marketing/pipeline";
 import { runWithExecutionContext } from "#/server/request-context";
 import { runScheduledPlans } from "#/server/scheduled";
+import { runPublishSlot } from "#/server/social/publish";
 import { runDailyChecks } from "#/server/telegram/daily";
 
 /**
  * Must match `triggers.crons` in wrangler.jsonc. Times are UTC; Addis is +3.
  *
- * Three runs a day at most, never a frequent tick: every run queries the
+ * Four runs a day at most, never a frequent tick: every run queries the
  * database, and the free Neon plan only stops counting compute once the
  * database has been idle for a few minutes. Promos are finished by their
  * webhook and by the product page, not by polling.
@@ -21,6 +22,8 @@ const WEEKLY_PLAN_CRON = "0 6 * * 1";
 const POST_IMAGES_CRON = "0 4 * * *";
 /** 08:00 Addis. */
 const DAILY_CHECK_CRON = "0 5 * * *";
+/** 10:00 Addis: today's approved posts go out to Facebook and Instagram. */
+const PUBLISH_CRON = "0 7 * * *";
 
 /**
  * The Worker entry.
@@ -78,6 +81,12 @@ export default {
 			ctx.waitUntil(
 				runDailyChecks(at).catch((error) => {
 					console.error("cron: daily check failed", error);
+				}),
+			);
+		} else if (controller.cron === PUBLISH_CRON) {
+			ctx.waitUntil(
+				runPublishSlot(at).catch((error) => {
+					console.error("cron: publishing failed", error);
 				}),
 			);
 		} else {

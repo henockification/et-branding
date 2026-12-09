@@ -22,6 +22,7 @@ import { loadBrandKit } from "#/server/brand-kit-store";
 import { getPhoto } from "#/server/media";
 import { hasModule } from "#/server/modules";
 import { postingPilotOrgs } from "#/server/pilot";
+import { loadMetaChannel } from "#/server/social/channels";
 import { getTelegram } from "#/server/telegram/client";
 import {
 	draftFooter,
@@ -66,13 +67,13 @@ const MAX_SEND_BYTES = 50 * 1024 * 1024;
 
 const LOOKAHEAD_DAYS = 2;
 
-function addisDate(now: Date, plusDays = 0): string {
+export function addisDate(now: Date, plusDays = 0): string {
 	const shifted = new Date(now.getTime() + ADDIS_OFFSET_MS);
 	shifted.setUTCDate(shifted.getUTCDate() + plusDays);
 	return shifted.toISOString().slice(0, 10);
 }
 
-function addisHour(now: Date): number {
+export function addisHour(now: Date): number {
 	return new Date(now.getTime() + ADDIS_OFFSET_MS).getUTCHours();
 }
 
@@ -158,7 +159,7 @@ export async function runDailyChecks(now = new Date()): Promise<void> {
 	}
 }
 
-type Upcoming = Pick<
+export type Upcoming = Pick<
 	ContentItem,
 	| "id"
 	| "status"
@@ -212,10 +213,23 @@ async function checkWorkspace(
 	);
 	const handedOver: string[] = [];
 
-	// 1. Today's posts, ready to go.
+	// 1. Today's posts, ready to go. Those the app posts itself are left to
+	// the 10:00 run and only mentioned; the rest are handed over to post.
+	const channel = await loadMetaChannel(orgId).catch(() => null);
+	const postsItself = (item: Upcoming) =>
+		channel !== null &&
+		(item.channel === "facebook" ||
+			(item.channel === "instagram" && channel.instagram !== null));
+	const automatic: string[] = [];
 	for (const item of live) {
 		if (item.plannedFor !== today || item.status !== "approved") continue;
 		if (item.format === "video" && !hasMedia(item, "video")) continue;
+		if (postsItself(item)) {
+			automatic.push(
+				POST_CHANNEL_LABELS[item.channel as PostChannel] ?? item.channel,
+			);
+			continue;
+		}
 		await handOver(chats, item);
 		handedOver.push(item.id);
 	}
@@ -263,6 +277,12 @@ async function checkWorkspace(
 		if (gap) replaced = await replaceRejected(orgId, chats, gap);
 	}
 
+	if (automatic.length > 0) {
+		notes.unshift(
+			`• Today's ${escapeHtml(automatic.join(" and "))} post goes out by itself at 10:00.`,
+		);
+	}
+
 	const telegram = getTelegram();
 	if (notes.length > 0) {
 		for (const chatId of chats) {
@@ -270,7 +290,12 @@ async function checkWorkspace(
 				.sendMessage({
 					chatId,
 					text: truncateForTelegram(
-						["<b>Coming up — not ready yet</b>", ...notes].join("\n"),
+						[
+							automatic.length > 0 && notes.length === 1
+								? "<b>Today</b>"
+								: "<b>Coming up</b>",
+							...notes,
+						].join("\n"),
 					),
 				})
 				.catch(() => {});
@@ -312,6 +337,7 @@ async function checkWorkspace(
 
 	return {
 		handedOver,
+		automatic,
 		notes: notes.length,
 		videoReminders: videoBriefs.length,
 		replaced,
@@ -324,7 +350,7 @@ function hasMedia(item: Upcoming, kind: "photo" | "generated" | "video") {
 }
 
 /** The file to post, at full quality, and the caption on its own to copy. */
-async function handOver(chats: number[], item: Upcoming): Promise<void> {
+export async function handOver(chats: number[], item: Upcoming): Promise<void> {
 	const telegram = getTelegram();
 	const channel =
 		POST_CHANNEL_LABELS[item.channel as PostChannel] ?? item.channel;

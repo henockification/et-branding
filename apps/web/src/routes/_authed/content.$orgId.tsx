@@ -5,6 +5,7 @@ import { DraftActions } from "#/components/draft-actions";
 import { EmptyState, Page, PageHeader, StatCard } from "#/components/page";
 import { PlanCalendar } from "#/components/plan-calendar";
 import { FormatBadge, PostMedia } from "#/components/post-media";
+import { PublishStatus } from "#/components/publish-status";
 import { Badge } from "#/components/ui/badge";
 import {
 	type ContentOrigin,
@@ -259,6 +260,14 @@ function ContentQueue() {
 								) : null}
 							</div>
 
+							{data.publishing ? (
+								<PublishStatusRow
+									orgId={orgId}
+									item={item}
+									canEdit={data.canEdit}
+								/>
+							) : null}
+
 							{data.canEdit ? (
 								<div className="border-t px-brand-4 py-3 sm:px-brand-6">
 									<DraftActions
@@ -312,4 +321,38 @@ function StatusBadge({ status }: { status: ContentStatus }) {
 	} as const;
 
 	return <Badge variant={variant[status]}>{STATUS_LABELS[status]}</Badge>;
+}
+
+function PublishStatusRow({
+	orgId,
+	item,
+	canEdit,
+}: {
+	orgId: string;
+	item: {
+		id: string;
+		channel: string;
+		status: string;
+		publications: Parameters<typeof PublishStatus>[0]["publications"];
+	};
+	canEdit: boolean;
+}) {
+	const shown =
+		item.publications.length > 0 ||
+		(canEdit &&
+			(item.channel === "facebook" || item.channel === "instagram") &&
+			(item.status === "draft" || item.status === "approved"));
+	if (!shown) return null;
+	return (
+		<div className="border-t px-brand-4 py-3 sm:px-brand-6">
+			<PublishStatus
+				orgId={orgId}
+				itemId={item.id}
+				channel={item.channel}
+				status={item.status}
+				canEdit={canEdit}
+				publications={item.publications}
+			/>
+		</div>
+	);
 }

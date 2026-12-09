@@ -31,6 +31,7 @@ import {
 	verifyLinkToken,
 } from "@et/telegram";
 import { seatUsage } from "#/server/invite-core";
+import { afterApproval } from "#/server/social/publish";
 import { capturePastPost, describeBrain } from "#/server/telegram/capture";
 import {
 	acknowledge,
@@ -1077,6 +1078,8 @@ async function handleCallback(query: {
 			`${escapeHtml(item.body)}\n\n— <i>${status} by ${escapeHtml(member.displayName)}</i>`,
 		),
 	});
+
+	if (status === "approved") await afterApproval(item.id);
 
 	if (status === "rejected") {
 		await promptForReason({

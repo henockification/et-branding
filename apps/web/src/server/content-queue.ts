@@ -6,14 +6,18 @@ import {
 	desc,
 	eq,
 	getDb,
+	inArray,
 	organization,
 	orgMember,
+	postPublication,
 	sql,
 } from "@et/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { fail } from "#/server/errors";
 import { readModuleAccess, requireModule } from "#/server/modules";
+import { isPostingPilot } from "#/server/pilot";
+import { afterApproval, settlePublications } from "#/server/social/publish";
 
 const STATUSES = ["draft", "approved", "rejected", "published"] as const;
 const ORIGINS = ["ad_hoc", "weekly_plan"] as const;
@@ -76,6 +80,34 @@ export const fetchContentQueue = createServerFn({ method: "GET" })
 			.orderBy(desc(contentItem.createdAt))
 			.limit(PAGE_SIZE);
 
+		// Instagram videos still processing are finished here, on demand,
+		// rather than by a timer that keeps the database awake.
+		const pilot = isPostingPilot(data.orgId);
+		if (pilot) {
+			await settlePublications(data.orgId).catch((error) => {
+				console.error("content queue: settling publications failed", error);
+			});
+		}
+		const publications =
+			pilot && items.length > 0
+				? await db
+						.select({
+							contentItemId: postPublication.contentItemId,
+							target: postPublication.target,
+							status: postPublication.status,
+							permalink: postPublication.permalink,
+							error: postPublication.error,
+							publishedAt: postPublication.publishedAt,
+						})
+						.from(postPublication)
+						.where(
+							inArray(
+								postPublication.contentItemId,
+								items.map((item) => item.id),
+							),
+						)
+				: [];
+
 		const counts = await db
 			.select({
 				status: contentItem.status,
@@ -116,8 +148,13 @@ export const fetchContentQueue = createServerFn({ method: "GET" })
 			found: true as const,
 			orgName: org.name,
 			canEdit: access.canEdit,
+			/** Automatic posting is on: show "Post now" and what went out. */
+			publishing: pilot,
 			items: items.map((item) => ({
 				...item,
+				publications: publications
+					.filter((p) => p.contentItemId === item.id)
+					.map(({ contentItemId: _, ...p }) => p),
 				visualBrief: (visualBriefSchema.safeParse(item.visualBrief).data ??
 					null) as VisualBrief | null,
 			})),
@@ -190,6 +227,7 @@ export const decideDraft = createServerFn({ method: "POST" })
 		if (!decided) {
 			fail("That draft was already decided.", 409);
 		}
+		if (data.decision === "approved") await afterApproval(data.itemId);
 
 		return { status: data.decision };
 	});
@@ -242,6 +280,7 @@ export const editDraft = createServerFn({ method: "POST" })
 				updatedAt: new Date(),
 			})
 			.where(eq(contentItem.id, data.itemId));
+		await afterApproval(data.itemId);
 
 		return { status: "approved" as const };
 	});

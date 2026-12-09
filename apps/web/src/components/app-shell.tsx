@@ -22,6 +22,7 @@ import {
 	Monitor,
 	Moon,
 	Plus,
+	Share2,
 	Shield,
 	Sun,
 	Users,
@@ -200,6 +201,9 @@ function WorkspaceNav({ org }: { org: Workspace }) {
 				<NavLink to="/workspace/$orgId/team" params={params} icon={Users}>
 					Team
 				</NavLink>
+				<NavLink to="/workspace/$orgId/channels" params={params} icon={Share2}>
+					Channels
+				</NavLink>
 			</NavGroup>
 
 			<NavGroup label="Studios">
@@ -323,6 +327,7 @@ function NavLink({
 		| "/workspace/$orgId"
 		| "/workspace/$orgId/brand"
 		| "/workspace/$orgId/team"
+		| "/workspace/$orgId/channels"
 		| "/workspace/$orgId/modules";
 	params: { orgId: string };
 	icon: typeof Users;
@@ -530,6 +535,7 @@ const SECTIONS: Record<string, string> = {
 	"/_authed/workspace/$orgId/": "Overview",
 	"/_authed/workspace/$orgId/brand": "Brand Brain",
 	"/_authed/workspace/$orgId/team": "Team",
+	"/_authed/workspace/$orgId/channels": "Channels",
 	"/_authed/workspace/$orgId/modules": "Modules",
 	"/_authed/content/$orgId": MODULES.content.label,
 	"/_authed/marketing/$orgId/": MODULES.marketing.label,

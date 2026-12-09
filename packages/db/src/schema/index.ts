@@ -7,5 +7,6 @@ export * from "./integrations.ts";
 export * from "./marketing.ts";
 export * from "./modules.ts";
 export * from "./organizations.ts";
+export * from "./publishing.ts";
 export * from "./shared.ts";
 export * from "./telegram.ts";

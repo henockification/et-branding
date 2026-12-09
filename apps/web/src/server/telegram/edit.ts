@@ -1,5 +1,6 @@
 import { and, contentItem, eq, getDb, sql } from "@et/db";
 import { escapeHtml, truncateForTelegram } from "@et/telegram";
+import { afterApproval } from "#/server/social/publish";
 import { getTelegram } from "#/server/telegram/client";
 
 /** Below this, a "correction" is a comment rather than a rewrite. */
@@ -109,6 +110,7 @@ export async function handleEditSubmission(
 			].join("\n"),
 		),
 	});
+	await afterApproval(item.id);
 }
 
 /**

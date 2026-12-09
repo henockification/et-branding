@@ -342,3 +342,44 @@ export async function imageSize(
 	const info = await env.IMAGES.info(toStream(bytes));
 	return "width" in info ? { width: info.width, height: info.height } : null;
 }
+
+/** Instagram's feed accepts 4:5 portrait to 1.91:1 landscape, nothing outside. */
+const SOCIAL_MIN_ASPECT = 4 / 5;
+const SOCIAL_MAX_ASPECT = 1.91;
+/** Instagram's own upper width; larger is scaled down by it anyway. */
+const SOCIAL_EDGE = 1440;
+
+/**
+ * A stored picture as a JPEG the platforms accept: Instagram takes only
+ * JPEG, at most 8 MB, within its aspect range. A picture outside the range
+ * is cropped to the nearest allowed shape around what Cloudflare judges the
+ * subject, rather than refused.
+ */
+export async function socialJpeg(key: string): Promise<Jpeg | null> {
+	const bytes = await getPhoto(key);
+	if (!bytes) return null;
+	const size = await imageSize(bytes);
+	if (!size) return null;
+
+	const aspect = size.width / size.height;
+	const target = Math.min(
+		SOCIAL_MAX_ASPECT,
+		Math.max(SOCIAL_MIN_ASPECT, aspect),
+	);
+	let width = size.width;
+	let height = size.height;
+	if (target !== aspect) {
+		if (aspect > target) width = Math.round(height * target);
+		else height = Math.round(width / target);
+	}
+	const scale = Math.min(1, SOCIAL_EDGE / Math.max(width, height));
+
+	return toJpeg(
+		env.IMAGES.input(toStream(bytes)).transform({
+			width: Math.round(width * scale),
+			height: Math.round(height * scale),
+			fit: "cover",
+			gravity: "auto",
+		}),
+	);
+}

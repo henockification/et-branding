@@ -192,6 +192,20 @@ export async function runWeeklyPlan(options: {
 				})
 				.where(eq(agentRun.id, run.id));
 		}
+		// Scheduled runs have nobody watching: say so, rather than leaving a
+		// week with no posts to be noticed on Wednesday. A /plan request gets
+		// its own reply from the caller.
+		if (!options.force) {
+			const week = monday.toISOString().slice(0, 10);
+			for (const { telegramUserId } of recipients) {
+				await getTelegram()
+					.sendMessage({
+						chatId: Number(telegramUserId),
+						text: `⚠️ I couldn't plan the week of ${week}. Send /plan to try again.`,
+					})
+					.catch(() => {});
+			}
+		}
 		return { status: "skipped", reason: message.slice(0, 120) };
 	}
 
