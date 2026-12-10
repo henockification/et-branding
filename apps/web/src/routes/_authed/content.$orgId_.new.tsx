@@ -5,7 +5,15 @@ import {
 	useRouter,
 } from "@tanstack/react-router";
 import { cn } from "cn";
-import { ArrowLeft, ImageIcon, Loader2, Upload, X } from "lucide-react";
+import {
+	ArrowLeft,
+	ImageIcon,
+	Loader2,
+	RefreshCw,
+	Sparkles,
+	Upload,
+	X,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Page } from "#/components/page";
 import { SOCIAL_NAMES, SocialLogo } from "#/components/social-logo";
@@ -13,10 +21,12 @@ import { Button } from "#/components/ui/button";
 import { Textarea } from "#/components/ui/textarea";
 import {
 	COMPOSE_CHANNELS,
-	createWebPost,
 	fetchComposeOptions,
+	saveWebPost,
+	writeCaption,
 } from "#/server/compose";
 import { decideDraft } from "#/server/content-queue";
+import { regeneratePostImage, removePostMedia } from "#/server/post-media";
 import { publishPostNow } from "#/server/social/publish-web";
 
 export const Route = createFileRoute("/_authed/content/$orgId_/new")({
@@ -91,7 +101,7 @@ function uploadFile(
 
 function NewPost() {
 	const { orgId } = Route.useParams();
-	const { canEdit, autoChannels } = Route.useLoaderData();
+	const { canEdit, autoChannels, canWrite, canImagine } = Route.useLoaderData();
 	const router = useRouter();
 	const ids = useId();
 	const fileInput = useRef<HTMLInputElement>(null);
@@ -99,16 +109,21 @@ function NewPost() {
 	const [channel, setChannel] = useState<Channel>(
 		(autoChannels[0] as Channel | undefined) ?? "facebook",
 	);
+	const [thoughts, setThoughts] = useState("");
 	const [body, setBody] = useState("");
+	/** The caption as the writer made it, so a person's changes are learned. */
+	const [drafted, setDrafted] = useState<string | null>(null);
 	const [file, setFile] = useState<File | null>(null);
 	const [preview, setPreview] = useState<string | null>(null);
+	/** A picture made for this post; lives on the saved draft. */
+	const [generated, setGenerated] = useState<string | null>(null);
 	const auto = autoChannels.includes(channel);
 	const [when, setWhen] = useState<When>(auto ? "now" : "day");
 	const [day, setDay] = useState(addisDay(1));
 	const [step, setStep] = useState<string | null>(null);
 	const [progress, setProgress] = useState<number | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	// A post saved before a failed upload is reused on the next try.
+	// Saved early when a picture is made, or before a failed upload; reused.
 	const [savedId, setSavedId] = useState<string | null>(null);
 	const [uploaded, setUploaded] = useState<File | null>(null);
 
@@ -124,11 +139,14 @@ function NewPost() {
 	}, [auto, when]);
 
 	const isVideo = file?.type.startsWith("video/") ?? false;
+	const hasMedia = file !== null || generated !== null;
 	const needsMedia = channel === "instagram" || channel === "tiktok";
 	const missing =
 		body.trim().length === 0
-			? "Write the caption."
-			: needsMedia && !file
+			? canWrite
+				? "Write the caption, or let Post Brain write it."
+				: "Write the caption."
+			: needsMedia && !hasMedia
 				? `${SOCIAL_NAMES[channel]} needs a photo or a video.`
 				: channel === "tiktok" && !isVideo
 					? "TikTok needs a video."
@@ -136,6 +154,7 @@ function NewPost() {
 						? "Pick today or a later day."
 						: null;
 	const busy = step !== null;
+	const imageIdea = thoughts.trim() || body.trim();
 
 	function pickFile(next: File | undefined) {
 		setError(null);
@@ -144,30 +163,97 @@ function NewPost() {
 			setError("Choose a photo or a video.");
 			return;
 		}
+		// A photo upload would replace the made picture anyway; a video would
+		// sit beside it, so take it off the draft now.
+		if (generated && savedId) {
+			void removePostMedia({
+				data: { orgId, itemId: savedId, mediaId: generated },
+			}).catch(() => {});
+		}
+		setGenerated(null);
 		setFile(next);
-		setSavedId(null);
+	}
+
+	/** Creates or updates the draft behind this form. */
+	async function save(format: "text" | "image" | "video"): Promise<string> {
+		const { itemId } = await saveWebPost({
+			data: {
+				orgId,
+				itemId: savedId ?? undefined,
+				channel,
+				body: body.trim(),
+				drafted: drafted ?? undefined,
+				format,
+				plannedFor: when === "day" ? day : addisDay(),
+				imageIdea: thoughts.trim() || undefined,
+			},
+		});
+		setSavedId(itemId);
+		return itemId;
+	}
+
+	async function write() {
+		if (busy || thoughts.trim().length < 3) return;
+		setError(null);
+		setStep("Writing…");
+		try {
+			const { body: written } = await writeCaption({
+				data: { orgId, channel, thoughts: thoughts.trim() },
+			});
+			setBody(written);
+			setDrafted(written);
+		} catch (caught) {
+			setError(errorText(caught));
+		} finally {
+			setStep(null);
+		}
+	}
+
+	async function imagine() {
+		if (busy || imageIdea.length < 3) return;
+		setError(null);
+		setStep("Creating the image…");
+		try {
+			const itemId = await save("image");
+			const { generationId } = await regeneratePostImage({
+				data: { orgId, itemId },
+			});
+			setFile(null);
+			if (fileInput.current) fileInput.current.value = "";
+			setGenerated(generationId);
+		} catch (caught) {
+			setError(errorText(caught));
+		} finally {
+			setStep(null);
+		}
+	}
+
+	async function dropGenerated() {
+		if (!generated || !savedId) return;
+		setError(null);
+		setStep("Removing…");
+		try {
+			await removePostMedia({
+				data: { orgId, itemId: savedId, mediaId: generated },
+			});
+			setGenerated(null);
+		} catch (caught) {
+			setError(errorText(caught));
+		} finally {
+			setStep(null);
+		}
 	}
 
 	async function submit() {
 		if (missing || busy) return;
 		setError(null);
-		let itemId = savedId;
+		let itemId: string | null = null;
 		let posting = false;
 		try {
 			setStep("Saving the post…");
-			if (!itemId) {
-				const created = await createWebPost({
-					data: {
-						orgId,
-						channel,
-						body: body.trim(),
-						format: file ? (isVideo ? "video" : "image") : "text",
-						plannedFor: when === "day" ? day : addisDay(),
-					},
-				});
-				itemId = created.itemId;
-				setSavedId(itemId);
-			}
+			itemId = await save(
+				file ? (isVideo ? "video" : "image") : generated ? "image" : "text",
+			);
 			if (file && uploaded !== file) {
 				setStep(isVideo ? "Uploading the video…" : "Uploading the photo…");
 				setProgress(0);
@@ -230,7 +316,9 @@ function NewPost() {
 				</Link>
 				<h1 className="type-heading">New post</h1>
 				<p className="text-muted-foreground">
-					Your own photo or video, in your own words.
+					{canWrite
+						? "Write it yourself, or tell Post Brain what's on your mind and let it write and design it for you."
+						: "Your own photo or video, in your own words."}
 				</p>
 			</header>
 
@@ -277,6 +365,65 @@ function NewPost() {
 					</p>
 				</fieldset>
 
+				{canWrite ? (
+					<div className="space-y-brand-2 rounded-xl border border-brand/30 bg-brand/5 p-brand-4">
+						<label
+							htmlFor={`${ids}-thoughts`}
+							className="flex items-center gap-2 text-sm font-bold"
+						>
+							<Sparkles className="size-4 text-brand" aria-hidden />
+							What's on your mind?
+						</label>
+						<Textarea
+							id={`${ids}-thoughts`}
+							value={thoughts}
+							onChange={(event) => setThoughts(event.target.value)}
+							maxLength={2000}
+							rows={3}
+							disabled={busy}
+							placeholder="e.g. We're hiring two camera operators for wedding season, apply by Friday"
+							className="min-h-20 bg-card text-base"
+						/>
+						<div className="flex flex-wrap items-center gap-2">
+							<Button
+								type="button"
+								variant="outline"
+								disabled={busy || thoughts.trim().length < 3}
+								onClick={() => void write()}
+							>
+								{step === "Writing…" ? (
+									<Loader2 className="animate-spin" aria-hidden />
+								) : (
+									<Sparkles aria-hidden />
+								)}
+								{drafted ? "Write another" : "Write the caption"}
+							</Button>
+							<span className="text-xs text-muted-foreground">
+								In your brand's voice. You can change it before it goes out.
+							</span>
+						</div>
+					</div>
+				) : null}
+
+				<div className="space-y-brand-2">
+					<label htmlFor={`${ids}-body`} className="block text-sm font-bold">
+						Caption
+					</label>
+					<Textarea
+						id={`${ids}-body`}
+						value={body}
+						onChange={(event) => setBody(event.target.value)}
+						maxLength={MAX_BODY}
+						rows={6}
+						disabled={busy}
+						placeholder="What do you want to say?"
+						className="min-h-36 bg-card text-base"
+					/>
+					<p className="text-right text-xs text-muted-foreground tabular-nums">
+						{body.length} / {MAX_BODY}
+					</p>
+				</div>
+
 				<div className="space-y-brand-2">
 					<span className="block text-sm font-bold">Photo or video</span>
 					<input
@@ -286,7 +433,54 @@ function NewPost() {
 						className="hidden"
 						onChange={(event) => pickFile(event.target.files?.[0])}
 					/>
-					{file && preview ? (
+					{step === "Creating the image…" ? (
+						<div className="flex flex-col items-center gap-2 rounded-xl border bg-card px-4 py-12 text-center">
+							<Loader2 className="size-6 animate-spin text-brand" aria-hidden />
+							<span className="font-semibold">Creating the image…</span>
+							<span className="text-sm text-muted-foreground">
+								This can take up to a minute.
+							</span>
+						</div>
+					) : generated && savedId ? (
+						<div className="space-y-2">
+							<div className="overflow-hidden rounded-xl border bg-muted">
+								<img
+									src={`/api/media/${savedId}?media=${generated}`}
+									alt="Made for this post"
+									className="max-h-96 w-full object-contain"
+								/>
+							</div>
+							<div className="flex flex-wrap gap-2">
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									disabled={busy || imageIdea.length < 3}
+									onClick={() => void imagine()}
+								>
+									<RefreshCw aria-hidden /> Make another
+								</Button>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									disabled={busy}
+									onClick={() => fileInput.current?.click()}
+								>
+									<Upload aria-hidden /> Use my own instead
+								</Button>
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									disabled={busy}
+									onClick={() => void dropGenerated()}
+								>
+									<X aria-hidden /> Remove
+								</Button>
+							</div>
+						</div>
+					) : file && preview ? (
 						<div className="relative overflow-hidden rounded-xl border bg-muted">
 							{isVideo ? (
 								// biome-ignore lint/a11y/useMediaCaption: a preview of the person's own upload
@@ -310,7 +504,6 @@ function NewPost() {
 								disabled={busy}
 								onClick={() => {
 									setFile(null);
-									setSavedId(null);
 									if (fileInput.current) fileInput.current.value = "";
 								}}
 							>
@@ -318,45 +511,45 @@ function NewPost() {
 							</Button>
 						</div>
 					) : (
-						<button
-							type="button"
-							disabled={busy}
-							onClick={() => fileInput.current?.click()}
-							onDragOver={(event) => event.preventDefault()}
-							onDrop={(event) => {
-								event.preventDefault();
-								pickFile(event.dataTransfer.files[0]);
-							}}
-							className="flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed bg-card px-4 py-10 text-center transition-colors hover:border-brand"
-						>
-							<span className="flex size-11 items-center justify-center rounded-full bg-muted">
-								<ImageIcon className="size-5 text-brand" aria-hidden />
-							</span>
-							<span className="font-semibold">Choose a photo or video</span>
-							<span className="text-sm text-muted-foreground">
-								Photos up to 25 MB · Videos (MP4, MOV) up to 95 MB
-							</span>
-						</button>
+						<div className="space-y-2">
+							<button
+								type="button"
+								disabled={busy}
+								onClick={() => fileInput.current?.click()}
+								onDragOver={(event) => event.preventDefault()}
+								onDrop={(event) => {
+									event.preventDefault();
+									pickFile(event.dataTransfer.files[0]);
+								}}
+								className="flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed bg-card px-4 py-10 text-center transition-colors hover:border-brand"
+							>
+								<span className="flex size-11 items-center justify-center rounded-full bg-muted">
+									<ImageIcon className="size-5 text-brand" aria-hidden />
+								</span>
+								<span className="font-semibold">Choose a photo or video</span>
+								<span className="text-sm text-muted-foreground">
+									Photos up to 25 MB · Videos (MP4, MOV) up to 95 MB
+								</span>
+							</button>
+							{canImagine ? (
+								<div className="flex flex-wrap items-center gap-2">
+									<Button
+										type="button"
+										variant="outline"
+										disabled={busy || imageIdea.length < 3}
+										onClick={() => void imagine()}
+									>
+										<Sparkles aria-hidden /> Create an image
+									</Button>
+									<span className="text-xs text-muted-foreground">
+										{imageIdea.length < 3
+											? "Write your thoughts or a caption first, so it knows what to show."
+											: "Made in your brand's look. Uses 1 Marketing Studio credit."}
+									</span>
+								</div>
+							) : null}
+						</div>
 					)}
-				</div>
-
-				<div className="space-y-brand-2">
-					<label htmlFor={`${ids}-body`} className="block text-sm font-bold">
-						Caption
-					</label>
-					<Textarea
-						id={`${ids}-body`}
-						value={body}
-						onChange={(event) => setBody(event.target.value)}
-						maxLength={MAX_BODY}
-						rows={6}
-						disabled={busy}
-						placeholder="What do you want to say?"
-						className="min-h-36 bg-card text-base"
-					/>
-					<p className="text-right text-xs text-muted-foreground tabular-nums">
-						{body.length} / {MAX_BODY}
-					</p>
 				</div>
 
 				<fieldset className="space-y-brand-2" disabled={busy}>
@@ -411,7 +604,7 @@ function NewPost() {
 						className="w-full"
 						disabled={busy || missing !== null}
 					>
-						{busy ? (
+						{busy && step !== "Writing…" && step !== "Creating the image…" ? (
 							<>
 								<Loader2 className="animate-spin" aria-hidden />
 								{step}
