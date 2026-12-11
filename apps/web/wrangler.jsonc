@@ -39,6 +39,6 @@
     // Workspaces in the posting pilot (daily check, auto post images,
     // format-aware plan): comma-separated org ids, or "*" for all. PulsEvent
     // first; add a client's id once it has been validated.
-    "POSTING_PILOT_ORGS": "a41bbdf2-96cf-4b59-893a-60ae736ccc9d"
+    "POSTING_PILOT_ORGS": "a41bbdf2-96cf-4b59-893a-60ae736ccc9d,95b86bc0-4547-4a7a-8c27-972c94ebfe22"
   }
 }
