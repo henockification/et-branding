@@ -1,18 +1,19 @@
-import {
-	createFileRoute,
-	Link,
-	notFound,
-	useRouter,
-} from "@tanstack/react-router";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { cn } from "cn";
 import {
 	ArrowLeft,
+	Check,
+	CheckCircle2,
+	Clock,
+	ExternalLink,
 	ImageIcon,
 	Loader2,
 	RefreshCw,
+	Send,
 	Sparkles,
 	Upload,
 	X,
+	XCircle,
 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Page } from "#/components/page";
@@ -23,6 +24,8 @@ import {
 	COMPOSE_CHANNELS,
 	fetchComposeOptions,
 	saveWebPost,
+	sendToTelegramNow,
+	shareMedia,
 	writeCaption,
 } from "#/server/compose";
 import { decideDraft } from "#/server/content-queue";
@@ -42,6 +45,21 @@ export const Route = createFileRoute("/_authed/content/$orgId_/new")({
 
 type Channel = (typeof COMPOSE_CHANNELS)[number];
 type When = "now" | "day";
+
+/** What happened on one channel after the button was pressed. */
+type Result = {
+	channel: Channel;
+	itemId: string;
+	outcome: "posted" | "processing" | "scheduled" | "telegram" | "failed";
+	detail?: string;
+	permalink?: string | null;
+};
+
+function listNames(channels: Channel[]): string {
+	const names = channels.map((c) => SOCIAL_NAMES[c]);
+	if (names.length <= 1) return names.join("");
+	return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
 
 const MAX_BODY = 3000;
 const ADDIS_OFFSET_MS = 3 * 60 * 60 * 1000;
@@ -102,13 +120,15 @@ function uploadFile(
 function NewPost() {
 	const { orgId } = Route.useParams();
 	const { canEdit, autoChannels, canWrite, canImagine } = Route.useLoaderData();
-	const router = useRouter();
 	const ids = useId();
 	const fileInput = useRef<HTMLInputElement>(null);
 
-	const [channel, setChannel] = useState<Channel>(
-		(autoChannels[0] as Channel | undefined) ?? "facebook",
-	);
+	const [channels, setChannels] = useState<Channel[]>(() => {
+		const auto = COMPOSE_CHANNELS.filter((c) => autoChannels.includes(c));
+		return auto.length > 0 ? auto : ["facebook"];
+	});
+	// The first channel's post carries the file; the others share it.
+	const channel: Channel = channels[0] ?? "facebook";
 	const [thoughts, setThoughts] = useState("");
 	const [body, setBody] = useState("");
 	/** The caption as the writer made it, so a person's changes are learned. */
@@ -117,8 +137,9 @@ function NewPost() {
 	const [preview, setPreview] = useState<string | null>(null);
 	/** A picture made for this post; lives on the saved draft. */
 	const [generated, setGenerated] = useState<string | null>(null);
-	const auto = autoChannels.includes(channel);
-	const [when, setWhen] = useState<When>(auto ? "now" : "day");
+	const autoPicked = channels.filter((c) => autoChannels.includes(c));
+	const handPicked = channels.filter((c) => !autoChannels.includes(c));
+	const [when, setWhen] = useState<When>("now");
 	const [day, setDay] = useState(addisDay(1));
 	const [step, setStep] = useState<string | null>(null);
 	const [progress, setProgress] = useState<number | null>(null);
@@ -126,6 +147,9 @@ function NewPost() {
 	// Saved early when a picture is made, or before a failed upload; reused.
 	const [savedId, setSavedId] = useState<string | null>(null);
 	const [uploaded, setUploaded] = useState<File | null>(null);
+	/** Posts saved for the other channels, reused if the button is pressed again. */
+	const [others, setOthers] = useState<Partial<Record<Channel, string>>>({});
+	const [results, setResults] = useState<Result[] | null>(null);
 
 	useEffect(() => {
 		if (!file) return setPreview(null);
@@ -134,25 +158,23 @@ function NewPost() {
 		return () => URL.revokeObjectURL(url);
 	}, [file]);
 
-	useEffect(() => {
-		if (!auto && when === "now") setWhen("day");
-	}, [auto, when]);
-
 	const isVideo = file?.type.startsWith("video/") ?? false;
 	const hasMedia = file !== null || generated !== null;
-	const needsMedia = channel === "instagram" || channel === "tiktok";
+	const needsMedia = channels.find((c) => c === "instagram" || c === "tiktok");
 	const missing =
-		body.trim().length === 0
-			? canWrite
-				? "Write the caption, or let Post Brain write it."
-				: "Write the caption."
-			: needsMedia && !hasMedia
-				? `${SOCIAL_NAMES[channel]} needs a photo or a video.`
-				: channel === "tiktok" && !isVideo
-					? "TikTok needs a video."
-					: when === "day" && day < addisDay()
-						? "Pick today or a later day."
-						: null;
+		channels.length === 0
+			? "Pick at least one place to post."
+			: body.trim().length === 0
+				? canWrite
+					? "Write the caption, or let Post Brain write it."
+					: "Write the caption."
+				: needsMedia && !hasMedia
+					? `${SOCIAL_NAMES[needsMedia]} needs a photo or a video.`
+					: channels.includes("tiktok") && !isVideo
+						? "TikTok needs a video."
+						: when === "day" && day < addisDay()
+							? "Pick today or a later day."
+							: null;
 	const busy = step !== null;
 	const imageIdea = thoughts.trim() || body.trim();
 
@@ -244,51 +266,128 @@ function NewPost() {
 		}
 	}
 
+	function toggle(option: Channel) {
+		setChannels((current) =>
+			current.includes(option)
+				? current.filter((c) => c !== option)
+				: COMPOSE_CHANNELS.filter((c) => c === option || current.includes(c)),
+		);
+	}
+
+	async function act(target: Channel, itemId: string): Promise<Result> {
+		try {
+			// Today's Telegram hand-over may already have run, so a post for
+			// today on a hand-posted channel is sent now rather than missed.
+			const handNow =
+				!autoChannels.includes(target) &&
+				(when === "now" || day === addisDay());
+			if (when === "day" && !handNow) {
+				await decideDraft({ data: { orgId, itemId, decision: "approved" } });
+				return { channel: target, itemId, outcome: "scheduled" };
+			}
+			if (handNow) {
+				const { sent } = await sendToTelegramNow({ data: { orgId, itemId } });
+				return sent
+					? { channel: target, itemId, outcome: "telegram" }
+					: {
+							channel: target,
+							itemId,
+							outcome: "failed",
+							detail:
+								"Approved, but nobody here has Telegram connected to receive it.",
+						};
+			}
+			const outcome = await publishPostNow({ data: { orgId, itemId } });
+			return outcome.status === "published"
+				? {
+						channel: target,
+						itemId,
+						outcome: "posted",
+						permalink: outcome.permalink,
+					}
+				: { channel: target, itemId, outcome: "processing" };
+		} catch (caught) {
+			return {
+				channel: target,
+				itemId,
+				outcome: "failed",
+				detail: errorText(caught),
+			};
+		}
+	}
+
 	async function submit() {
 		if (missing || busy) return;
 		setError(null);
-		let itemId: string | null = null;
-		let posting = false;
 		try {
 			setStep("Saving the post…");
-			itemId = await save(
-				file ? (isVideo ? "video" : "image") : generated ? "image" : "text",
-			);
+			const format = file
+				? isVideo
+					? "video"
+					: "image"
+				: generated
+					? "image"
+					: "text";
+			const primaryId = await save(format);
 			if (file && uploaded !== file) {
 				setStep(isVideo ? "Uploading the video…" : "Uploading the photo…");
 				setProgress(0);
-				await uploadFile(orgId, itemId, file, setProgress);
+				await uploadFile(orgId, primaryId, file, setProgress);
 				// A retry after this point must not upload it a second time.
 				setUploaded(file);
 				setProgress(null);
 			}
-			if (when === "now") {
-				setStep(`Posting to ${SOCIAL_NAMES[channel]}…`);
-				posting = true;
-				await publishPostNow({ data: { orgId, itemId } });
-			} else {
-				setStep("Scheduling…");
-				await decideDraft({
-					data: { orgId, itemId, decision: "approved" },
-				});
+
+			const itemIds: Partial<Record<Channel, string>> = {
+				[channel]: primaryId,
+			};
+			const rest = channels.slice(1);
+			if (rest.length > 0) {
+				setStep("Preparing the other channels…");
+				const saved = { ...others };
+				for (const target of rest) {
+					const { itemId } = await saveWebPost({
+						data: {
+							orgId,
+							itemId: saved[target],
+							channel: target,
+							body: body.trim(),
+							drafted: drafted ?? undefined,
+							format,
+							plannedFor: when === "day" ? day : addisDay(),
+							imageIdea: thoughts.trim() || undefined,
+						},
+					});
+					saved[target] = itemId;
+					itemIds[target] = itemId;
+				}
+				setOthers(saved);
+				if (format !== "text") {
+					await shareMedia({
+						data: {
+							orgId,
+							fromItemId: primaryId,
+							toItemIds: rest.flatMap((t) => itemIds[t] ?? []),
+						},
+					});
+				}
 			}
-			await router.navigate({
-				to: "/content/$orgId",
-				params: { orgId },
-				search: { post: itemId },
-			});
+
+			setStep(
+				when === "day" ? "Scheduling…" : `Posting to ${listNames(channels)}…`,
+			);
+			// All at once: each channel stands alone, so one failing never
+			// holds the others back.
+			const done = await Promise.all(
+				channels.flatMap((target) => {
+					const itemId = itemIds[target];
+					return itemId ? [act(target, itemId)] : [];
+				}),
+			);
+			setResults(done);
 		} catch (caught) {
-			// Once posting itself was tried, the post is approved and has its
-			// file: its page says what went wrong and offers Retry.
-			if (posting && itemId) {
-				await router.navigate({
-					to: "/content/$orgId",
-					params: { orgId },
-					search: { post: itemId },
-				});
-				return;
-			}
 			setError(errorText(caught));
+		} finally {
 			setProgress(null);
 			setStep(null);
 		}
@@ -302,6 +401,10 @@ function NewPost() {
 				</p>
 			</Page>
 		);
+	}
+
+	if (results) {
+		return <Results orgId={orgId} results={results} when={when} day={day} />;
 	}
 
 	return (
@@ -333,7 +436,7 @@ function NewPost() {
 					<legend className="mb-2 text-sm font-bold">Where</legend>
 					<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
 						{COMPOSE_CHANNELS.map((option) => {
-							const active = channel === option;
+							const active = channels.includes(option);
 							return (
 								<label
 									key={option}
@@ -345,23 +448,43 @@ function NewPost() {
 									)}
 								>
 									<input
-										type="radio"
-										name="channel"
+										type="checkbox"
+										name="channels"
 										value={option}
 										checked={active}
-										onChange={() => setChannel(option)}
+										onChange={() => toggle(option)}
 										className="sr-only"
 									/>
 									<SocialLogo network={option} size={22} />
-									{SOCIAL_NAMES[option]}
+									<span className="flex-1">{SOCIAL_NAMES[option]}</span>
+									<span
+										className={cn(
+											"flex size-5 items-center justify-center rounded-md border",
+											active
+												? "border-brand bg-brand text-on-brand"
+												: "bg-background",
+										)}
+										aria-hidden
+									>
+										{active ? <Check className="size-3.5" /> : null}
+									</span>
 								</label>
 							);
 						})}
 					</div>
 					<p className="text-sm text-muted-foreground">
-						{auto
-							? "Post Brain posts this for you."
-							: "Post Brain sends it to you on Telegram that day to post yourself."}
+						{channels.length === 0
+							? "Pick one or more. The same post goes to each."
+							: [
+									autoPicked.length > 0
+										? `Post Brain posts to ${listNames(autoPicked)} for you.`
+										: "",
+									handPicked.length > 0
+										? `${listNames(handPicked)} ${handPicked.length === 1 ? "comes" : "come"} to you on Telegram to post yourself.`
+										: "",
+								]
+									.filter(Boolean)
+									.join(" ")}
 					</p>
 				</fieldset>
 
@@ -557,13 +680,14 @@ function NewPost() {
 					<div className="grid gap-2 sm:grid-cols-2">
 						<WhenOption
 							checked={when === "now"}
-							disabled={!auto}
 							onSelect={() => setWhen("now")}
 							title="Post now"
 							detail={
-								auto
-									? `Goes out on ${SOCIAL_NAMES[channel]} right away.`
-									: `Post Brain can't post to ${SOCIAL_NAMES[channel]} by itself yet.`
+								handPicked.length === 0
+									? "Goes out everywhere at once, right away."
+									: autoPicked.length === 0
+										? "Sent to your Telegram right away, to post yourself."
+										: "Goes out right away; the rest comes to your Telegram now."
 							}
 						/>
 						<WhenOption
@@ -571,9 +695,9 @@ function NewPost() {
 							onSelect={() => setWhen("day")}
 							title="Schedule"
 							detail={
-								auto
-									? "Goes out at 10:00 (Addis) on the day you pick."
-									: "You get it on Telegram on the day you pick."
+								handPicked.length === 0
+									? "Goes out everywhere at 10:00 (Addis) on the day you pick."
+									: "Goes out at 10:00 (Addis) on the day you pick; you get the rest on Telegram that morning."
 							}
 						/>
 					</div>
@@ -614,8 +738,12 @@ function NewPost() {
 							<>
 								<Upload aria-hidden />
 								{when === "now"
-									? `Post to ${SOCIAL_NAMES[channel]} now`
-									: "Schedule post"}
+									? channels.length > 1
+										? `Post to ${channels.length} channels now`
+										: `Post to ${SOCIAL_NAMES[channel]} now`
+									: channels.length > 1
+										? `Schedule on ${channels.length} channels`
+										: "Schedule post"}
 							</>
 						)}
 					</Button>
@@ -626,6 +754,122 @@ function NewPost() {
 					) : null}
 				</div>
 			</form>
+		</Page>
+	);
+}
+
+const RESULT_META: Record<
+	Result["outcome"],
+	{ label: string; icon: typeof CheckCircle2; className: string }
+> = {
+	posted: { label: "Posted", icon: CheckCircle2, className: "text-posted" },
+	processing: {
+		label: "Processing — goes live in a few minutes",
+		icon: Clock,
+		className: "text-brand",
+	},
+	scheduled: { label: "Scheduled", icon: Clock, className: "text-brand" },
+	telegram: {
+		label: "Sent to your Telegram to post",
+		icon: Send,
+		className: "text-brand",
+	},
+	failed: {
+		label: "Didn't go out",
+		icon: XCircle,
+		className: "text-destructive",
+	},
+};
+
+function Results({
+	orgId,
+	results,
+	when,
+	day,
+}: {
+	orgId: string;
+	results: Result[];
+	when: When;
+	day: string;
+}) {
+	const failed = results.filter((r) => r.outcome === "failed").length;
+	return (
+		<Page width="narrow">
+			<header className="space-y-brand-2">
+				<h1 className="type-heading">
+					{failed === 0
+						? when === "day"
+							? "Scheduled"
+							: "Done"
+						: failed === results.length
+							? "Nothing went out"
+							: "Partly done"}
+				</h1>
+				<p className="text-muted-foreground">
+					{when === "day"
+						? `Everything below goes out at 10:00 (Addis) on ${new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}.`
+						: failed > 0
+							? "Open a post that didn't go out to see why and retry it."
+							: "Your post is out."}
+				</p>
+			</header>
+			<ul className="space-y-2">
+				{results.map((result) => {
+					const meta = RESULT_META[result.outcome];
+					const Icon = meta.icon;
+					return (
+						<li
+							key={result.channel}
+							className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-brand-4"
+						>
+							<SocialLogo network={result.channel} size={32} />
+							<div className="min-w-0 flex-[1_1_12rem]">
+								<p className="font-bold">{SOCIAL_NAMES[result.channel]}</p>
+								<p
+									className={cn(
+										"flex items-center gap-1 text-sm font-semibold",
+										meta.className,
+									)}
+								>
+									<Icon className="size-4" aria-hidden /> {meta.label}
+								</p>
+								{result.detail ? (
+									<p className="text-sm text-muted-foreground">
+										{result.detail}
+									</p>
+								) : null}
+							</div>
+							{result.permalink ? (
+								<Button asChild variant="outline" size="sm">
+									<a href={result.permalink} target="_blank" rel="noreferrer">
+										See it <ExternalLink aria-hidden />
+									</a>
+								</Button>
+							) : (
+								<Button asChild variant="outline" size="sm">
+									<Link
+										to="/content/$orgId"
+										params={{ orgId }}
+										search={{ post: result.itemId }}
+									>
+										{result.outcome === "failed" ? "Open and retry" : "Open"}
+									</Link>
+								</Button>
+							)}
+						</li>
+					);
+				})}
+			</ul>
+			<div className="flex flex-wrap gap-2">
+				<Button asChild>
+					<Link to="/content/$orgId" params={{ orgId }}>
+						Go to Posts
+					</Link>
+				</Button>
+				<Button variant="outline" onClick={() => window.location.reload()}>
+					New post
+				</Button>
+			</div>
 		</Page>
 	);
 }

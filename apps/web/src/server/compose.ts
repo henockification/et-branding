@@ -1,10 +1,19 @@
 import { draftPost } from "@et/agents";
-import { agentRun, and, brandProfile, contentItem, eq, getDb } from "@et/db";
+import {
+	agentRun,
+	and,
+	brandProfile,
+	contentItem,
+	eq,
+	getDb,
+	inArray,
+} from "@et/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { fail } from "#/server/errors";
 import { hasModule, requireModule } from "#/server/modules";
 import { autoChannels } from "#/server/social/auto-channels";
+import { handOverNow } from "#/server/social/publish";
 import { loadBrandContext } from "#/server/telegram/context";
 
 /**
@@ -212,4 +221,71 @@ export const saveWebPost = createServerFn({ method: "POST" })
 			.returning({ id: contentItem.id });
 		if (!item) throw new Error("The post could not be saved.");
 		return { itemId: item.id };
+	});
+
+/**
+ * One post on several channels is one post per channel, so each has its own
+ * status, retry and record. They share the same stored file: removing it
+ * from one post never deletes it for the others.
+ */
+export const shareMedia = createServerFn({ method: "POST" })
+	.validator(
+		z.object({
+			orgId: z.string().uuid(),
+			fromItemId: z.string().uuid(),
+			toItemIds: z.array(z.string().uuid()).min(1).max(6),
+		}),
+	)
+	.handler(async ({ data }) => {
+		await requireModule(data.orgId, "content", "edit");
+		const db = getDb();
+		const [from] = await db
+			.select({ media: contentItem.media, format: contentItem.format })
+			.from(contentItem)
+			.where(
+				and(
+					eq(contentItem.id, data.fromItemId),
+					eq(contentItem.orgId, data.orgId),
+				),
+			)
+			.limit(1);
+		if (!from) fail("Not found.", 404);
+		await db
+			.update(contentItem)
+			.set({ media: from.media, format: from.format, updatedAt: new Date() })
+			.where(
+				and(
+					inArray(contentItem.id, data.toItemIds),
+					eq(contentItem.orgId, data.orgId),
+					eq(contentItem.status, "draft"),
+				),
+			);
+		return { shared: data.toItemIds.length };
+	});
+
+/**
+ * For a channel the app can't post to: approves the post and sends it to
+ * Telegram now, ready to post by hand.
+ */
+export const sendToTelegramNow = createServerFn({ method: "POST" })
+	.validator(z.object({ orgId: z.string().uuid(), itemId: z.string().uuid() }))
+	.handler(async ({ data }) => {
+		const { access } = await requireModule(data.orgId, "content", "edit");
+		await getDb()
+			.update(contentItem)
+			.set({
+				status: "approved",
+				reviewedBy: access.memberId,
+				reviewedAt: new Date(),
+				updatedAt: new Date(),
+			})
+			.where(
+				and(
+					eq(contentItem.id, data.itemId),
+					eq(contentItem.orgId, data.orgId),
+					eq(contentItem.status, "draft"),
+				),
+			);
+		const sent = await handOverNow(data.itemId);
+		return { sent };
 	});

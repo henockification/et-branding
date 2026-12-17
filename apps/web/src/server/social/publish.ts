@@ -628,3 +628,16 @@ export async function afterApproval(itemId: string): Promise<void> {
 	});
 	if (!deferWork(work)) await work;
 }
+
+/**
+ * Sends one post to the approvers' Telegram now, to post by hand, for a
+ * channel the app can't post to. False when nobody has Telegram connected.
+ */
+export async function handOverNow(itemId: string): Promise<boolean> {
+	const item = await loadPost(itemId);
+	if (!item) return false;
+	const chats = await approverChats(item.orgId);
+	if (chats.length === 0) return false;
+	await handOver(chats, item);
+	return true;
+}
