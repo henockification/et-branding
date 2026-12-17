@@ -43,6 +43,22 @@ function DataDeletion() {
 			</section>
 
 			<section>
+				<h2>Disconnect LinkedIn</h2>
+				<ul>
+					<li>
+						In {BRANDING.name}:{" "}
+						<strong>Settings → Channels → Disconnect LinkedIn</strong>{" "}
+						(workspace owners). The stored tokens are deleted immediately.
+					</li>
+					<li>
+						On LinkedIn:{" "}
+						<strong>Settings → Data privacy → Permitted services</strong>, then
+						remove {BRANDING.name}.
+					</li>
+				</ul>
+			</section>
+
+			<section>
 				<h2>Delete your account and data</h2>
 				<p>
 					Email <a href={request}>{email}</a> from the address you sign in with
@@ -62,8 +78,9 @@ function DataDeletion() {
 					</li>
 				</ul>
 				<p>
-					Posts already published to Facebook or Instagram belong to your Page
-					and stay there; delete them on the platform if you want them gone.
+					Posts already published to Facebook, Instagram or LinkedIn belong to
+					your Page or profile and stay there; delete them on the platform if
+					you want them gone.
 				</p>
 			</section>
 

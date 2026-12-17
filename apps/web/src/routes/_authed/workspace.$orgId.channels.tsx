@@ -14,6 +14,10 @@ import {
 	disconnectMeta,
 	fetchChannels,
 } from "#/server/social/channels";
+import {
+	chooseLinkedInPage,
+	disconnectLinkedIn,
+} from "#/server/social/linkedin-channels";
 import { fetchPeople } from "#/server/web-invites";
 
 const OUTCOMES = [
@@ -26,7 +30,10 @@ const OUTCOMES = [
 ] as const;
 
 export const Route = createFileRoute("/_authed/workspace/$orgId/channels")({
-	validateSearch: z.object({ meta: z.enum(OUTCOMES).optional() }),
+	validateSearch: z.object({
+		meta: z.enum(OUTCOMES).optional(),
+		linkedin: z.enum(OUTCOMES).optional(),
+	}),
 	loader: async ({ context, params }) => {
 		const org = await loadWorkspace(context.queryClient, params.orgId);
 		if (!org || org.status === "suspended") throw notFound();
@@ -58,9 +65,44 @@ const NOTICES: Record<
 	},
 };
 
+const LINKEDIN_NOTICES: Record<
+	(typeof OUTCOMES)[number],
+	{ text: string; ok: boolean }
+> = {
+	connected: {
+		text: "LinkedIn connected. Approved LinkedIn posts will go out by themselves.",
+		ok: true,
+	},
+	choose: {
+		text: "Signed in to LinkedIn. Pick the company Page posts should go out as.",
+		ok: true,
+	},
+	no_pages: {
+		text: "That LinkedIn account isn't an admin of any company Page.",
+		ok: false,
+	},
+	denied: { text: "LinkedIn sign-in was cancelled.", ok: false },
+	failed: {
+		text: "LinkedIn didn't accept the sign-in. Try again in a minute.",
+		ok: false,
+	},
+	unavailable: {
+		text: "Connecting LinkedIn isn't set up on this server yet.",
+		ok: false,
+	},
+};
+
+function dateLabel(iso: string): string {
+	return new Date(iso).toLocaleDateString(undefined, {
+		day: "numeric",
+		month: "short",
+		year: "numeric",
+	});
+}
+
 function Channels() {
 	const { orgId } = Route.useParams();
-	const { meta } = Route.useSearch();
+	const { meta, linkedin: linkedInOutcome } = Route.useSearch();
 	const queryClient = useQueryClient();
 	const channels = useQuery({
 		queryKey: ["channels", orgId],
@@ -81,9 +123,28 @@ function Channels() {
 		mutationFn: () => disconnectMeta({ data: { orgId } }),
 		onSuccess: refresh,
 	});
+	const chooseLinkedIn = useMutation({
+		mutationFn: (organizationId: string) =>
+			chooseLinkedInPage({ data: { orgId, organizationId } }),
+		onSuccess: refresh,
+	});
+	const disconnectLinked = useMutation({
+		mutationFn: () => disconnectLinkedIn({ data: { orgId } }),
+		onSuccess: refresh,
+	});
 
 	const view = channels.data;
-	const notice = meta ? NOTICES[meta] : null;
+	const notice = meta
+		? NOTICES[meta]
+		: linkedInOutcome
+			? LINKEDIN_NOTICES[linkedInOutcome]
+			: null;
+	const linkedin = view?.linkedin;
+	const linkedInTarget = linkedin?.target ?? null;
+	const linkedInLapsed =
+		linkedInTarget !== null && linkedInTarget.status !== "connected";
+	const linkedInStart = (as: "member" | "org") =>
+		`/api/integrations/linkedin/start?orgId=${orgId}&as=${as}`;
 	const page = view?.page ?? null;
 	const canManage = view?.canManage ?? false;
 	const startUrl = `/api/integrations/meta/start?orgId=${orgId}`;
@@ -170,9 +231,63 @@ function Channels() {
 				/>
 				<ChannelRow
 					network="linkedin"
-					name="LinkedIn company page"
-					detail="Waiting on LinkedIn's approval. LinkedIn posts come to Telegram meanwhile."
-					state="soon"
+					name={
+						linkedInTarget ? `LinkedIn · ${linkedInTarget.name}` : "LinkedIn"
+					}
+					detail={
+						linkedInTarget
+							? `${linkedInTarget.authorType === "person" ? "Posts as this person’s profile" : "Posts as this company Page"}. Photos and videos go out automatically.${
+									linkedInTarget.expiresAt && !linkedInLapsed
+										? ` LinkedIn asks to reconnect by ${dateLabel(linkedInTarget.expiresAt)}.`
+										: ""
+								}`
+							: linkedin?.memberAvailable || linkedin?.pagesAvailable
+								? `Not connected. Post as ${linkedin.memberAvailable ? "a personal profile" : ""}${linkedin.memberAvailable && linkedin.pagesAvailable ? " or " : ""}${linkedin.pagesAvailable ? "a company Page" : ""}. Until then LinkedIn posts come to Telegram.`
+								: "Being set up. LinkedIn posts come to Telegram meanwhile."
+					}
+					state={
+						linkedInTarget
+							? linkedInLapsed
+								? "lapsed"
+								: "on"
+							: linkedin?.memberAvailable || linkedin?.pagesAvailable
+								? "off"
+								: "soon"
+					}
+					action={
+						canManage &&
+						(linkedin?.memberAvailable || linkedin?.pagesAvailable) ? (
+							<div className="flex flex-wrap gap-2">
+								{linkedin.memberAvailable ? (
+									<Button
+										asChild
+										variant={
+											linkedInTarget && !linkedInLapsed ? "outline" : "default"
+										}
+									>
+										<a href={linkedInStart("member")}>
+											{linkedInTarget?.authorType === "person"
+												? linkedInLapsed
+													? "Reconnect"
+													: "Change"
+												: "Connect profile"}
+										</a>
+									</Button>
+								) : null}
+								{linkedin.pagesAvailable ? (
+									<Button asChild variant="outline">
+										<a href={linkedInStart("org")}>
+											{linkedInTarget?.authorType === "organization"
+												? linkedInLapsed
+													? "Reconnect Page"
+													: "Change Page"
+												: "Connect company Page"}
+										</a>
+									</Button>
+								) : null}
+							</div>
+						) : null
+					}
 				/>
 				<ChannelRow
 					network="tiktok"
@@ -206,6 +321,27 @@ function Channels() {
 				</fieldset>
 			) : null}
 
+			{canManage && linkedin && linkedin.choices.length > 0 ? (
+				<fieldset className="space-y-2 rounded-2xl border bg-card p-brand-4 sm:p-brand-6">
+					<legend className="px-1 type-title">
+						Which LinkedIn Page should posts go out as?
+					</legend>
+					{linkedin.choices.map((choice) => (
+						<Button
+							key={choice.id}
+							variant={
+								linkedInTarget?.name === choice.name ? "default" : "outline"
+							}
+							className="h-auto w-full justify-start py-3"
+							disabled={chooseLinkedIn.isPending}
+							onClick={() => chooseLinkedIn.mutate(choice.id)}
+						>
+							{choice.name}
+						</Button>
+					))}
+				</fieldset>
+			) : null}
+
 			{canManage && (page || view?.signedInAs) ? (
 				<Button
 					variant="ghost"
@@ -225,15 +361,44 @@ function Channels() {
 				</Button>
 			) : null}
 
+			{canManage && linkedInTarget ? (
+				<Button
+					variant="ghost"
+					className="text-destructive hover:text-destructive"
+					disabled={disconnectLinked.isPending}
+					onClick={() => {
+						if (
+							window.confirm(
+								"Disconnect LinkedIn? LinkedIn posts will come to Telegram to post by hand.",
+							)
+						) {
+							disconnectLinked.mutate();
+						}
+					}}
+				>
+					<Unplug aria-hidden /> Disconnect LinkedIn
+				</Button>
+			) : null}
+
 			{view && !canManage ? (
 				<p className="type-caption text-muted-foreground">
 					Only a workspace owner can connect or change channels.
 				</p>
 			) : null}
 
-			{choose.isError || disconnect.isError ? (
+			{(choose.error ??
+			disconnect.error ??
+			chooseLinkedIn.error ??
+			disconnectLinked.error) ? (
 				<p className="type-caption text-destructive">
-					{(choose.error ?? disconnect.error)?.message}
+					{
+						(
+							choose.error ??
+							disconnect.error ??
+							chooseLinkedIn.error ??
+							disconnectLinked.error
+						)?.message
+					}
 				</p>
 			) : null}
 		</Page>

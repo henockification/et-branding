@@ -45,6 +45,13 @@ function Privacy() {
 						Tokens are encrypted before they are stored. For each post we
 						publish we keep the platform's id for it and its link.
 					</li>
+					<li>
+						<strong>LinkedIn:</strong> when an owner connects LinkedIn, we keep
+						the profile's id and name (or the company Page's id and name) and
+						the access token LinkedIn gives us, encrypted. We ask only for
+						permission to see who signed in, which Pages they administer, and to
+						post.
+					</li>
 				</ul>
 			</section>
 
@@ -57,9 +64,10 @@ function Privacy() {
 					publish anything that a person in your workspace has not approved.
 				</p>
 				<p>
-					With Facebook and Instagram we only publish to the Page and account
-					you chose. We do not read your messages, followers, ads or insights,
-					and we do not post anywhere else.
+					With Facebook, Instagram and LinkedIn we only publish to the Page,
+					profile or account you chose. We do not read your messages,
+					connections, followers, ads or insights, and we do not post anywhere
+					else.
 				</p>
 				<p>We do not sell your data, and we do not use it for advertising.</p>
 			</section>
@@ -82,6 +90,9 @@ function Privacy() {
 						Meta — publishing to the Facebook Pages and Instagram accounts you
 						connect.
 					</li>
+					<li>
+						LinkedIn — publishing to the profile or company Page you connect.
+					</li>
 				</ul>
 			</section>
 
@@ -89,9 +100,9 @@ function Privacy() {
 				<h2>How long we keep it</h2>
 				<p>
 					For as long as your account or workspace exists. Disconnecting
-					Facebook deletes its tokens at once. When you ask us to delete your
-					account, we delete your data within 30 days, apart from what the law
-					requires us to keep.
+					Facebook or LinkedIn deletes its tokens at once. When you ask us to
+					delete your account, we delete your data within 30 days, apart from
+					what the law requires us to keep.
 				</p>
 			</section>
 

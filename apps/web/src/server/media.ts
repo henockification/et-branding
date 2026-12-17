@@ -383,3 +383,20 @@ export async function socialJpeg(key: string): Promise<Jpeg | null> {
 		}),
 	);
 }
+
+/** A stored file's size and ranged reads, for uploads done in parts. */
+export async function mediaSource(key: string): Promise<{
+	size: number;
+	read: (offset: number, length: number) => Promise<ArrayBuffer>;
+} | null> {
+	const head = await env.MEDIA.head(key);
+	if (!head) return null;
+	return {
+		size: head.size,
+		read: async (offset, length) => {
+			const object = await env.MEDIA.get(key, { range: { offset, length } });
+			if (!object) throw new Error("The file is missing.");
+			return object.arrayBuffer();
+		},
+	};
+}

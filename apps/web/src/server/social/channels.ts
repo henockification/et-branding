@@ -4,6 +4,10 @@ import { z } from "zod";
 import { requireAccess } from "#/server/access";
 import { fail } from "#/server/errors";
 import { isPostingPilot } from "#/server/pilot";
+import {
+	type LinkedInView,
+	linkedInView,
+} from "#/server/social/linkedin-channels";
 import { listPages, type MetaPage, metaConfigured } from "#/server/social/meta";
 import {
 	decryptCredentials,
@@ -203,6 +207,7 @@ export type ChannelsView = {
 	} | null;
 	signedInAs: string | null;
 	choices: PageChoice[];
+	linkedin: LinkedInView;
 };
 
 export const fetchChannels = createServerFn({ method: "GET" })
@@ -245,6 +250,7 @@ export const fetchChannels = createServerFn({ method: "GET" })
 			signedInAs: userRow?.displayName ?? null,
 			// Only owners pick; nobody else needs the list of someone's Pages.
 			choices: access.role === "owner" ? (userMeta.pages ?? []) : [],
+			linkedin: await linkedInView(data.orgId, access.role === "owner"),
 		};
 	});
 

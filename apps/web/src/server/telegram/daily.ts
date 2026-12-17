@@ -22,7 +22,7 @@ import { loadBrandKit } from "#/server/brand-kit-store";
 import { getPhoto } from "#/server/media";
 import { hasModule } from "#/server/modules";
 import { postingPilotOrgs } from "#/server/pilot";
-import { loadMetaChannel } from "#/server/social/channels";
+import { autoChannels } from "#/server/social/auto-channels";
 import { getTelegram } from "#/server/telegram/client";
 import {
 	draftFooter,
@@ -215,11 +215,9 @@ async function checkWorkspace(
 
 	// 1. Today's posts, ready to go. Those the app posts itself are left to
 	// the 10:00 run and only mentioned; the rest are handed over to post.
-	const channel = await loadMetaChannel(orgId).catch(() => null);
+	const automaticChannels: string[] = await autoChannels(orgId).catch(() => []);
 	const postsItself = (item: Upcoming) =>
-		channel !== null &&
-		(item.channel === "facebook" ||
-			(item.channel === "instagram" && channel.instagram !== null));
+		automaticChannels.includes(item.channel);
 	const automatic: string[] = [];
 	for (const item of live) {
 		if (item.plannedFor !== today || item.status !== "approved") continue;

@@ -4,8 +4,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { fail } from "#/server/errors";
 import { hasModule, requireModule } from "#/server/modules";
-import { isPostingPilot } from "#/server/pilot";
-import { loadMetaChannel } from "#/server/social/channels";
+import { autoChannels } from "#/server/social/auto-channels";
 import { loadBrandContext } from "#/server/telegram/context";
 
 /**
@@ -28,10 +27,8 @@ export const fetchComposeOptions = createServerFn({ method: "GET" })
 	.validator(z.object({ orgId: z.string().uuid() }))
 	.handler(async ({ data }) => {
 		const { access } = await requireModule(data.orgId, "content", "read");
-		const [meta, profile, studio] = await Promise.all([
-			isPostingPilot(data.orgId)
-				? loadMetaChannel(data.orgId).catch(() => null)
-				: null,
+		const [channels, profile, studio] = await Promise.all([
+			autoChannels(data.orgId),
 			getDb()
 				.select({ id: brandProfile.id })
 				.from(brandProfile)
@@ -39,15 +36,9 @@ export const fetchComposeOptions = createServerFn({ method: "GET" })
 				.limit(1),
 			hasModule(data.orgId, "marketing"),
 		]);
-		// Which channels the app posts to by itself; the rest go to Telegram.
-		const autoChannels: string[] = meta
-			? meta.instagram
-				? ["facebook", "instagram"]
-				: ["facebook"]
-			: [];
 		return {
 			canEdit: access.canEdit,
-			autoChannels,
+			autoChannels: channels,
 			/** A brand profile exists, so there is a voice to write in. */
 			canWrite: profile.length > 0,
 			/** Marketing Studio is on, so pictures can be made. */

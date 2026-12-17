@@ -7,7 +7,7 @@ import { publishItem } from "#/server/social/publish";
 
 const SKIP_REASONS: Record<string, string> = {
 	"not connected":
-		"Facebook isn't connected for this workspace. An owner can connect it on the Channels page.",
+		"This channel isn't connected for this workspace. An owner can connect it on the Channels page.",
 	"no Instagram account":
 		"The connected Facebook Page has no Instagram account linked to it.",
 	"not in the pilot":

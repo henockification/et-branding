@@ -11,6 +11,7 @@ import {
 	sql,
 } from "@et/db";
 import { escapeHtml } from "@et/telegram";
+import { mediaSource, socialJpeg } from "#/server/media";
 import { isPostingPilot, postingPilotOrgs } from "#/server/pilot";
 import { deferWork } from "#/server/request-context";
 import {
@@ -19,6 +20,12 @@ import {
 	markChannelExpired,
 } from "#/server/social/channels";
 import {
+	LinkedInError,
+	type LinkedInMedia,
+	publishToLinkedIn,
+} from "#/server/social/linkedin";
+import { loadLinkedInChannel } from "#/server/social/linkedin-channels";
+import {
 	createInstagramContainer,
 	instagramContainerState,
 	MetaError,
@@ -26,7 +33,7 @@ import {
 	publishInstagramContainer,
 	publishToFacebook,
 } from "#/server/social/meta";
-import { publicMediaUrl } from "#/server/social/public-media";
+import { mediaKey, publicMediaUrl } from "#/server/social/public-media";
 import { tell } from "#/server/telegram/client";
 import {
 	addisDate,
@@ -37,7 +44,7 @@ import {
 import { approverChats } from "#/server/telegram/recipients";
 
 /**
- * Publishing approved posts to Facebook and Instagram.
+ * Publishing approved posts to Facebook, Instagram and LinkedIn.
  *
  * Nothing goes out without a human's approval. An approved post goes out on
  * its planned day at 10:00 Addis; one approved later that day goes out as
@@ -47,16 +54,20 @@ import { approverChats } from "#/server/telegram/recipients";
  * before, so a day is never silently missed.
  */
 
-export type PublishTarget = "facebook" | "instagram";
+export type PublishTarget = "facebook" | "instagram" | "linkedin";
 
 /** 10:00 Addis: after the 08:00 check, with time to approve a late draft. */
 export const PUBLISH_HOUR = 10;
 
 /**
  * Posts per cron run. Each costs roughly fifteen subrequests (database,
- * Graph, Telegram), and the free Workers plan allows fifty per run.
+ * Graph, Telegram), and the free Workers plan allows fifty per run. A
+ * LinkedIn video takes the whole run: it goes up in parts, a request each.
  */
 const MAX_PER_RUN = 2;
+
+/** A LinkedIn attempt has no container to resume; past this it was lost. */
+const LOST_ATTEMPT_MS = 15 * 60 * 1000;
 
 /** How long to wait for Instagram to take a file, inside one run. */
 const CONTAINER_POLLS = { image: 3, video: 5 } as const;
@@ -68,10 +79,22 @@ const CONTAINER_GIVE_UP_MS = 6 * 60 * 60 * 1000;
 const TARGET_LABEL: Record<PublishTarget, string> = {
 	facebook: "Facebook",
 	instagram: "Instagram",
+	linkedin: "LinkedIn",
+};
+
+/** Whose sign-in a lapsed token belongs to, for the reconnect message. */
+const PROVIDER_LABEL: Record<PublishTarget, string> = {
+	facebook: "Facebook",
+	instagram: "Facebook",
+	linkedin: "LinkedIn",
 };
 
 export function publishTarget(channel: string): PublishTarget | null {
-	return channel === "facebook" || channel === "instagram" ? channel : null;
+	return channel === "facebook" ||
+		channel === "instagram" ||
+		channel === "linkedin"
+		? channel
+		: null;
 }
 
 type PostRow = Upcoming & { orgId: string };
@@ -183,6 +206,7 @@ export async function publishItem(itemId: string): Promise<PublishOutcome> {
 	if (!isPostingPilot(item.orgId)) {
 		return { status: "skipped", reason: "not in the pilot" };
 	}
+	if (target === "linkedin") return publishLinkedIn(item);
 	const channel = await loadMetaChannel(item.orgId);
 	if (!channel) return { status: "skipped", reason: "not connected" };
 	if (target === "instagram" && !channel.instagram) {
@@ -246,6 +270,47 @@ export async function publishItem(itemId: string): Promise<PublishOutcome> {
 			waitMs: CONTAINER_WAIT_MS[file.kind],
 		});
 		return finished;
+	} catch (error) {
+		return recordFailed(publicationId, item, target, channel, error);
+	}
+}
+
+/** LinkedIn takes the file itself, read straight from storage. */
+async function publishLinkedIn(item: PostRow): Promise<PublishOutcome> {
+	const target = "linkedin" as const;
+	const channel = await loadLinkedInChannel(item.orgId);
+	if (!channel) return { status: "skipped", reason: "not connected" };
+
+	const publicationId = await claim(item, target, channel.integrationId);
+	if (!publicationId) return { status: "busy" };
+
+	try {
+		const media = postMedia(item);
+		if (item.format !== "text" && !media) {
+			throw new Error(
+				item.format === "video"
+					? "The post has no video attached."
+					: "The post has no picture attached.",
+			);
+		}
+		let file: LinkedInMedia | null = null;
+		if (media?.kind === "video") {
+			const source = await mediaSource(media.key);
+			if (!source) throw new Error("The video file is missing.");
+			file = { kind: "video", source };
+		} else if (media) {
+			const bytes = await socialJpeg(mediaKey(media));
+			if (!bytes) throw new Error("The picture couldn't be read.");
+			file = { kind: "image", bytes };
+		}
+		const published = await publishToLinkedIn({
+			token: channel.token,
+			author: channel.author,
+			text: item.body,
+			media: file,
+		});
+		await recordPublished(publicationId, item, target, published);
+		return { status: "published", target, permalink: published.permalink };
 	} catch (error) {
 		return recordFailed(publicationId, item, target, channel, error);
 	}
@@ -345,12 +410,14 @@ async function recordFailed(
 	publicationId: string,
 	item: PostRow,
 	target: PublishTarget,
-	channel: MetaChannel,
+	channel: { integrationId: string },
 	error: unknown,
 ): Promise<PublishOutcome> {
 	console.error(`publish ${item.id} to ${target}: failed`, error);
 	const message = errorText(error);
-	const expired = error instanceof MetaError && error.tokenInvalid;
+	const expired =
+		(error instanceof MetaError || error instanceof LinkedInError) &&
+		error.tokenInvalid;
 	await getDb()
 		.update(postPublication)
 		.set({ status: "failed", error: message, updatedAt: new Date() })
@@ -362,7 +429,7 @@ async function recordFailed(
 		`⚠️ <b>Couldn't post to ${TARGET_LABEL[target]}</b>`,
 		escapeHtml(message),
 		expired
-			? "The connection to Facebook has lapsed. An owner can reconnect it on the Channels page."
+			? `The connection to ${PROVIDER_LABEL[target]} has lapsed. An owner can reconnect it on the Channels page.`
 			: "You can retry from the web app, or post it by hand:",
 	].join("\n");
 	for (const chatId of chats) await tell(chatId, note);
@@ -384,6 +451,7 @@ export async function settlePublications(orgId?: string): Promise<number> {
 			id: postPublication.id,
 			orgId: postPublication.orgId,
 			contentItemId: postPublication.contentItemId,
+			target: postPublication.target,
 			containerId: postPublication.containerId,
 			attemptedAt: postPublication.attemptedAt,
 		})
@@ -401,6 +469,23 @@ export async function settlePublications(orgId?: string): Promise<number> {
 
 	let settled = 0;
 	for (const row of pending) {
+		// Only Instagram leaves work to resume. Anything else still marked
+		// publishing was cut off mid-attempt; once it is clearly not running,
+		// it is a failure a person can retry.
+		if (row.target !== "instagram") {
+			const age = Date.now() - (row.attemptedAt?.getTime() ?? 0);
+			if (age < LOST_ATTEMPT_MS) continue;
+			await getDb()
+				.update(postPublication)
+				.set({
+					status: "failed",
+					error: "The attempt was interrupted before it finished.",
+					updatedAt: new Date(),
+				})
+				.where(eq(postPublication.id, row.id));
+			settled++;
+			continue;
+		}
 		const item = await loadPost(row.contentItemId);
 		const channel = item ? await loadMetaChannel(row.orgId) : null;
 		if (!item || !channel || !row.containerId) {
@@ -453,13 +538,14 @@ export async function runPublishSlot(now = new Date()): Promise<void> {
 			orgId: contentItem.orgId,
 			status: contentItem.status,
 			channel: contentItem.channel,
+			format: contentItem.format,
 		})
 		.from(contentItem)
 		.where(
 			and(
 				eq(contentItem.plannedFor, today),
 				inArray(contentItem.status, ["approved", "draft"]),
-				inArray(contentItem.channel, ["facebook", "instagram"]),
+				inArray(contentItem.channel, ["facebook", "instagram", "linkedin"]),
 				...(pilot ? [inArray(contentItem.orgId, pilot)] : []),
 				// Each post is tried once by the run; a failure is retried by a person.
 				sql`not exists (
@@ -471,15 +557,21 @@ export async function runPublishSlot(now = new Date()): Promise<void> {
 		.orderBy(asc(contentItem.createdAt))
 		.limit(10);
 
-	let published = 0;
+	let spent = 0;
 	const waiting = new Map<string, string[]>();
 	const connected = new Map<string, boolean>();
 	for (const item of due) {
-		if (!connected.has(item.orgId)) {
-			connected.set(item.orgId, Boolean(await loadMetaChannel(item.orgId)));
+		const provider = item.channel === "linkedin" ? "linkedin" : "meta";
+		const key = `${item.orgId}:${provider}`;
+		if (!connected.has(key)) {
+			const channel =
+				provider === "linkedin"
+					? await loadLinkedInChannel(item.orgId).catch(() => null)
+					: await loadMetaChannel(item.orgId).catch(() => null);
+			connected.set(key, Boolean(channel));
 		}
 		// Not connected: the 08:00 check already handed it over on Telegram.
-		if (!connected.get(item.orgId)) continue;
+		if (!connected.get(key)) continue;
 
 		if (item.status === "draft") {
 			const label =
@@ -487,9 +579,11 @@ export async function runPublishSlot(now = new Date()): Promise<void> {
 			waiting.set(item.orgId, [...(waiting.get(item.orgId) ?? []), label]);
 			continue;
 		}
-		if (published >= MAX_PER_RUN) continue;
+		const cost =
+			item.channel === "linkedin" && item.format === "video" ? MAX_PER_RUN : 1;
+		if (spent + cost > MAX_PER_RUN) continue;
 		await publishItem(item.id);
-		published++;
+		spent += cost;
 	}
 
 	for (const [orgId, channels] of waiting) {

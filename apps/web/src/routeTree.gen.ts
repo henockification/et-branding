@@ -41,6 +41,8 @@ import { Route as ApiBrandAssetAssetIdRouteImport } from './routes/api/brand/ass
 import { Route as ApiBrandKitOrgIdRouteImport } from './routes/api/brand/kit.$orgId'
 import { Route as ApiContentImageItemIdRouteImport } from './routes/api/content/image.$itemId'
 import { Route as ApiContentVideoItemIdRouteImport } from './routes/api/content/video.$itemId'
+import { Route as ApiIntegrationsLinkedinCallbackRouteImport } from './routes/api/integrations/linkedin.callback'
+import { Route as ApiIntegrationsLinkedinStartRouteImport } from './routes/api/integrations/linkedin.start'
 import { Route as ApiIntegrationsMetaCallbackRouteImport } from './routes/api/integrations/meta.callback'
 import { Route as ApiIntegrationsMetaStartRouteImport } from './routes/api/integrations/meta.start'
 import { Route as ApiMarketingOutputGenerationIdRouteImport } from './routes/api/marketing/output.$generationId'
@@ -213,6 +215,18 @@ const ApiContentVideoItemIdRoute = ApiContentVideoItemIdRouteImport.update({
   path: '/api/content/video/$itemId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiIntegrationsLinkedinCallbackRoute =
+  ApiIntegrationsLinkedinCallbackRouteImport.update({
+    id: '/api/integrations/linkedin/callback',
+    path: '/api/integrations/linkedin/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiIntegrationsLinkedinStartRoute =
+  ApiIntegrationsLinkedinStartRouteImport.update({
+    id: '/api/integrations/linkedin/start',
+    path: '/api/integrations/linkedin/start',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiIntegrationsMetaCallbackRoute =
   ApiIntegrationsMetaCallbackRouteImport.update({
     id: '/api/integrations/meta/callback',
@@ -268,6 +282,8 @@ export interface FileRoutesByFullPath {
   '/api/brand/kit/$orgId': typeof ApiBrandKitOrgIdRoute
   '/api/content/image/$itemId': typeof ApiContentImageItemIdRoute
   '/api/content/video/$itemId': typeof ApiContentVideoItemIdRoute
+  '/api/integrations/linkedin/callback': typeof ApiIntegrationsLinkedinCallbackRoute
+  '/api/integrations/linkedin/start': typeof ApiIntegrationsLinkedinStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
   '/api/marketing/output/$generationId': typeof ApiMarketingOutputGenerationIdRoute
@@ -305,6 +321,8 @@ export interface FileRoutesByTo {
   '/api/brand/kit/$orgId': typeof ApiBrandKitOrgIdRoute
   '/api/content/image/$itemId': typeof ApiContentImageItemIdRoute
   '/api/content/video/$itemId': typeof ApiContentVideoItemIdRoute
+  '/api/integrations/linkedin/callback': typeof ApiIntegrationsLinkedinCallbackRoute
+  '/api/integrations/linkedin/start': typeof ApiIntegrationsLinkedinStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
   '/api/marketing/output/$generationId': typeof ApiMarketingOutputGenerationIdRoute
@@ -344,6 +362,8 @@ export interface FileRoutesById {
   '/api/brand/kit/$orgId': typeof ApiBrandKitOrgIdRoute
   '/api/content/image/$itemId': typeof ApiContentImageItemIdRoute
   '/api/content/video/$itemId': typeof ApiContentVideoItemIdRoute
+  '/api/integrations/linkedin/callback': typeof ApiIntegrationsLinkedinCallbackRoute
+  '/api/integrations/linkedin/start': typeof ApiIntegrationsLinkedinStartRoute
   '/api/integrations/meta/callback': typeof ApiIntegrationsMetaCallbackRoute
   '/api/integrations/meta/start': typeof ApiIntegrationsMetaStartRoute
   '/api/marketing/output/$generationId': typeof ApiMarketingOutputGenerationIdRoute
@@ -383,6 +403,8 @@ export interface FileRouteTypes {
     | '/api/brand/kit/$orgId'
     | '/api/content/image/$itemId'
     | '/api/content/video/$itemId'
+    | '/api/integrations/linkedin/callback'
+    | '/api/integrations/linkedin/start'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
     | '/api/marketing/output/$generationId'
@@ -420,6 +442,8 @@ export interface FileRouteTypes {
     | '/api/brand/kit/$orgId'
     | '/api/content/image/$itemId'
     | '/api/content/video/$itemId'
+    | '/api/integrations/linkedin/callback'
+    | '/api/integrations/linkedin/start'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
     | '/api/marketing/output/$generationId'
@@ -458,6 +482,8 @@ export interface FileRouteTypes {
     | '/api/brand/kit/$orgId'
     | '/api/content/image/$itemId'
     | '/api/content/video/$itemId'
+    | '/api/integrations/linkedin/callback'
+    | '/api/integrations/linkedin/start'
     | '/api/integrations/meta/callback'
     | '/api/integrations/meta/start'
     | '/api/marketing/output/$generationId'
@@ -488,6 +514,8 @@ export interface RootRouteChildren {
   ApiBrandKitOrgIdRoute: typeof ApiBrandKitOrgIdRoute
   ApiContentImageItemIdRoute: typeof ApiContentImageItemIdRoute
   ApiContentVideoItemIdRoute: typeof ApiContentVideoItemIdRoute
+  ApiIntegrationsLinkedinCallbackRoute: typeof ApiIntegrationsLinkedinCallbackRoute
+  ApiIntegrationsLinkedinStartRoute: typeof ApiIntegrationsLinkedinStartRoute
   ApiIntegrationsMetaCallbackRoute: typeof ApiIntegrationsMetaCallbackRoute
   ApiIntegrationsMetaStartRoute: typeof ApiIntegrationsMetaStartRoute
   ApiMarketingOutputGenerationIdRoute: typeof ApiMarketingOutputGenerationIdRoute
@@ -720,6 +748,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiContentVideoItemIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/integrations/linkedin/callback': {
+      id: '/api/integrations/linkedin/callback'
+      path: '/api/integrations/linkedin/callback'
+      fullPath: '/api/integrations/linkedin/callback'
+      preLoaderRoute: typeof ApiIntegrationsLinkedinCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/integrations/linkedin/start': {
+      id: '/api/integrations/linkedin/start'
+      path: '/api/integrations/linkedin/start'
+      fullPath: '/api/integrations/linkedin/start'
+      preLoaderRoute: typeof ApiIntegrationsLinkedinStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/integrations/meta/callback': {
       id: '/api/integrations/meta/callback'
       path: '/api/integrations/meta/callback'
@@ -804,6 +846,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBrandKitOrgIdRoute: ApiBrandKitOrgIdRoute,
   ApiContentImageItemIdRoute: ApiContentImageItemIdRoute,
   ApiContentVideoItemIdRoute: ApiContentVideoItemIdRoute,
+  ApiIntegrationsLinkedinCallbackRoute: ApiIntegrationsLinkedinCallbackRoute,
+  ApiIntegrationsLinkedinStartRoute: ApiIntegrationsLinkedinStartRoute,
   ApiIntegrationsMetaCallbackRoute: ApiIntegrationsMetaCallbackRoute,
   ApiIntegrationsMetaStartRoute: ApiIntegrationsMetaStartRoute,
   ApiMarketingOutputGenerationIdRoute: ApiMarketingOutputGenerationIdRoute,
