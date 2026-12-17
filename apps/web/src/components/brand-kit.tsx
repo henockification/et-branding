@@ -9,6 +9,7 @@ import {
 	type VisualIdentity,
 } from "@et/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
 import { Download, ImagePlus, Trash2, Upload } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { FormField, Panel, SaveStatus } from "#/components/page";
@@ -289,7 +290,7 @@ function KitForm({ orgId, kit }: { orgId: string; kit: Kit }) {
 
 			<Panel
 				title="Posting"
-				description="What the weekly plan aims for. Post Brain makes sure there is always something ready."
+				description="What the weekly plan aims for. Each idea goes to the channels it suits, approved once. Post Brain makes sure there is always something ready."
 			>
 				<div className="space-y-brand-4">
 					<div className="space-y-2">
@@ -312,10 +313,59 @@ function KitForm({ orgId, kit }: { orgId: string; kit: Kit }) {
 							))}
 						</div>
 					</div>
+					<fieldset className="space-y-2">
+						<legend className="text-sm font-medium">
+							When one idea goes to several channels
+						</legend>
+						<div className="grid gap-2 sm:grid-cols-2">
+							{(
+								[
+									{
+										value: "adapted",
+										title: "Write it for each channel",
+										detail:
+											"Same idea, with the caption suited to each: shorter for Instagram, more professional for LinkedIn.",
+									},
+									{
+										value: "same",
+										title: "Same caption everywhere",
+										detail: "One caption, word for word, on every channel.",
+									},
+								] as const
+							).map((option) => (
+								<label
+									key={option.value}
+									className={cn(
+										"flex cursor-pointer flex-col gap-0.5 rounded-lg border p-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+										posting.captions === option.value
+											? "border-brand ring-1 ring-brand"
+											: "hover:border-foreground/30",
+										readOnly && "cursor-default opacity-70",
+									)}
+								>
+									<input
+										type="radio"
+										name="captions"
+										className="sr-only"
+										value={option.value}
+										checked={posting.captions === option.value}
+										disabled={readOnly}
+										onChange={() =>
+											setPosting((p) => ({ ...p, captions: option.value }))
+										}
+									/>
+									<span className="font-medium">{option.title}</span>
+									<span className="type-caption text-muted-foreground">
+										{option.detail}
+									</span>
+								</label>
+							))}
+						</div>
+					</fieldset>
 					<div className="grid grid-cols-3 gap-brand-4">
 						<NumberField
 							id="posts-per-week"
-							label="Posts a week"
+							label="Ideas a week"
 							min={3}
 							max={7}
 							value={posting.postsPerWeek}

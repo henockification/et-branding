@@ -5,6 +5,7 @@ import {
 	WEEKDAYS,
 	weekStart,
 } from "@et/agents";
+import { POST_CHANNEL_LABELS } from "@et/core";
 import {
 	agentRun,
 	and,
@@ -209,27 +210,41 @@ export async function runWeeklyPlan(options: {
 		return { status: "skipped", reason: message.slice(0, 120) };
 	}
 
+	// One row per idea and channel. An idea on several channels is a group,
+	// keyed by its main channel's row, so it is approved once.
+	const ideas = plan.posts.map((post) => ({
+		post,
+		rows: post.channels.map((channel) => ({
+			id: crypto.randomUUID(),
+			channel,
+			body: post.bodies[channel] ?? post.body,
+		})),
+	}));
 	const saved = await db
 		.insert(contentItem)
 		.values(
-			plan.posts.map((post) => ({
-				orgId: options.orgId,
-				type: "post" as const,
-				origin: "weekly_plan" as const,
-				// A real date, not a weekday name: the plan is for one specific
-				// week, and a calendar needs something it can sort.
-				plannedFor: dayToDate(monday, post.day),
-				angle: post.angle,
-				channel: post.channel,
-				format: post.format,
-				visualBrief: post.visual,
-				language: plan.language.code,
-				body: post.body,
-				status: "draft" as const,
-				// `feedback` stays empty: it belongs to whoever reviews this.
-			})),
+			ideas.flatMap(({ post, rows }) =>
+				rows.map((row) => ({
+					id: row.id,
+					orgId: options.orgId,
+					type: "post" as const,
+					origin: "weekly_plan" as const,
+					// A real date, not a weekday name: the plan is for one specific
+					// week, and a calendar needs something it can sort.
+					plannedFor: dayToDate(monday, post.day),
+					angle: post.angle,
+					channel: row.channel,
+					format: post.format,
+					visualBrief: post.visual,
+					language: plan.language.code,
+					body: row.body,
+					groupId: rows.length > 1 ? rows[0]?.id : null,
+					status: "draft" as const,
+					// `feedback` stays empty: it belongs to whoever reviews this.
+				})),
+			),
 		)
-		.returning({ id: contentItem.id, body: contentItem.body });
+		.returning({ id: contentItem.id });
 
 	if (run) {
 		await db
@@ -254,9 +269,9 @@ export async function runWeeklyPlan(options: {
 		brandName: brand.name,
 		weekStarting: monday,
 		autoImages: kit.posting.autoImages,
-		posts: plan.posts.map((post, index) => ({
+		posts: ideas.map(({ post, rows }) => ({
 			...post,
-			id: saved[index]?.id ?? "",
+			id: rows[0]?.id ?? "",
 		})),
 	});
 
@@ -293,7 +308,7 @@ async function deliver(input: {
 				chatId,
 				text: [
 					`<b>${isThisWeek ? "This week" : `Week of ${input.weekStarting.toISOString().slice(0, 10)}`} for ${escapeHtml(input.brandName)}</b>`,
-					`${input.posts.length} posts, waiting on you. Approve, edit or reject each one.`,
+					`${input.posts.length} posts, waiting on you. Approve, edit or reject each one; a post on several channels is approved once for all of them.`,
 					...notes,
 				].join("\n"),
 			})
@@ -308,9 +323,21 @@ async function deliver(input: {
 					text: truncateForTelegram(
 						[
 							`<b>${escapeHtml(post.day)}</b> — <i>${escapeHtml(post.angle)}</i>`,
-							formatLine(post.format, post.channel),
+							formatLine(post.format, post.channels),
 							"",
 							escapeHtml(post.body),
+							// Adapted captions: the other channels' versions, to read
+							// before approving. Edit them on the web.
+							...post.channels.slice(1).flatMap((channel) => {
+								const text = post.bodies[channel];
+								return text && text !== post.body
+									? [
+											"",
+											`<b>${escapeHtml(POST_CHANNEL_LABELS[channel])} version:</b>`,
+											escapeHtml(text),
+										]
+									: [];
+							}),
 							...(post.visual?.kind === "video"
 								? ["", ...videoBriefLines(post.visual)]
 								: []),

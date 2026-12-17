@@ -209,11 +209,16 @@ const FORMAT_LABEL: Record<PostFormat, string> = {
 };
 
 /** "🖼 Image · Instagram", under a draft's heading. */
-export function formatLine(format: PostFormat, channel: string): string {
-	const label =
-		POST_CHANNEL_LABELS[channel as PostChannel] ??
-		channel.charAt(0).toUpperCase() + channel.slice(1);
-	return `${FORMAT_LABEL[format]} · ${escapeHtml(label)}`;
+export function formatLine(
+	format: PostFormat,
+	channel: string | readonly string[],
+): string {
+	const labels = (typeof channel === "string" ? [channel] : channel).map(
+		(c) =>
+			POST_CHANNEL_LABELS[c as PostChannel] ??
+			c.charAt(0).toUpperCase() + c.slice(1),
+	);
+	return `${FORMAT_LABEL[format]} · ${escapeHtml(labels.join(" + "))}`;
 }
 
 /** A video brief as Telegram HTML lines, for whoever makes the video. */

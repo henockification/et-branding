@@ -80,6 +80,11 @@ export const postingSettingsSchema = z.object({
 	videosPerWeek: z.number().int().min(0).max(7).optional(),
 	/** Generate the image for image posts automatically (spends Marketing credits). */
 	autoImages: z.boolean().optional(),
+	/**
+	 * One idea on several channels: a caption written for each channel, or
+	 * the same caption everywhere.
+	 */
+	captions: z.enum(["adapted", "same"]).optional(),
 });
 export type PostingSettings = z.infer<typeof postingSettingsSchema>;
 
@@ -89,6 +94,7 @@ export const DEFAULT_POSTING: Required<PostingSettings> = {
 	imagesPerWeek: 2,
 	videosPerWeek: 1,
 	autoImages: true,
+	captions: "adapted",
 };
 
 /** Fills in what the brand has not set, and keeps the counts consistent. */

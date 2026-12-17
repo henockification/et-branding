@@ -108,11 +108,7 @@ export const Route = createFileRoute("/api/content/image/$itemId")({
 					adjustments: {},
 					description: "",
 				};
-				await setPostMedia(item.id, photo);
-				await getDb()
-					.update(contentItem)
-					.set({ format: "image", updatedAt: new Date() })
-					.where(eq(contentItem.id, item.id));
+				await setPostMedia(item.id, photo, "image");
 
 				return json({ mediaId: id });
 			},

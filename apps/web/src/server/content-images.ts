@@ -35,6 +35,7 @@ import {
 } from "#/server/media";
 import { hasModule, spendCredits } from "#/server/modules";
 import { postingPilotOrgs } from "#/server/pilot";
+import { spreadMedia } from "#/server/post-groups";
 import { getTelegram } from "#/server/telegram/client";
 import { formatLine, generatedImageKeyboard } from "#/server/telegram/context";
 import { approverChats } from "#/server/telegram/recipients";
@@ -335,6 +336,7 @@ async function attachGenerated(
 			updatedAt: new Date(),
 		})
 		.where(eq(contentItem.id, itemId));
+	await spreadMedia(itemId);
 }
 
 /** Drops the generated picture so the scheduler makes a new one. */
@@ -350,6 +352,7 @@ export async function clearGeneratedImage(itemId: string): Promise<void> {
 			updatedAt: new Date(),
 		})
 		.where(eq(contentItem.id, itemId));
+	await spreadMedia(itemId);
 }
 
 function dayName(plannedFor: string | null): string {
@@ -415,6 +418,9 @@ export async function fillPostImages(): Promise<number> {
 			and(
 				eq(contentItem.format, "image"),
 				inArray(contentItem.status, ["draft", "approved"]),
+				// One picture per idea: made for the group's main post and
+				// shared with the rest.
+				sql`(${contentItem.groupId} is null or ${contentItem.groupId} = ${contentItem.id})`,
 				...(pilot ? [inArray(contentItem.orgId, pilot)] : []),
 				eq(organization.status, "active"),
 				eq(orgModule.enabled, true),

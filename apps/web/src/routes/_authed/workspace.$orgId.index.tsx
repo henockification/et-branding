@@ -406,7 +406,9 @@ function DayCard({
 						{state.label}
 					</span>
 					<span className="flex min-w-0 items-center gap-1 text-[11px] font-semibold text-muted-foreground">
-						<ChannelTag channel={post.channel} size={16} />
+						{post.channels.map((channel) => (
+							<ChannelTag key={channel} channel={channel} size={16} />
+						))}
 						{shown.length > 1 ? `+${shown.length - 1}` : ""}
 					</span>
 				</span>
@@ -450,7 +452,7 @@ function TodoRow({
 					{when}: {post.angle ?? "Planned post"}
 				</span>
 				<span className="block text-xs text-muted-foreground">
-					{channelLabel(post.channel)} ·{" "}
+					{post.channels.map(channelLabel).join(" + ")} ·{" "}
 					{isDraft
 						? day === today
 							? "goes out as soon as you approve it"

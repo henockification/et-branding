@@ -1,5 +1,6 @@
 import { and, contentItem, eq, getDb, sql } from "@et/db";
 import { escapeHtml, truncateForTelegram } from "@et/telegram";
+import { spreadBody, spreadDecision } from "#/server/post-groups";
 import { afterApproval } from "#/server/social/publish";
 import { getTelegram } from "#/server/telegram/client";
 
@@ -111,6 +112,11 @@ export async function handleEditSubmission(
 		),
 	});
 	await afterApproval(item.id);
+	await spreadBody(item.id, item.body, corrected, true);
+	await spreadDecision(item.id, {
+		status: "approved",
+		reviewedBy: input.memberId,
+	});
 }
 
 /**

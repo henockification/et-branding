@@ -11,6 +11,7 @@ import {
 import { escapeHtml } from "@et/telegram";
 import { clearGeneratedImage } from "#/server/content-images";
 import { mediaKeys, normalise, putMedia, putPhoto } from "#/server/media";
+import { spreadMedia } from "#/server/post-groups";
 import { getTelegram, tell } from "#/server/telegram/client";
 
 /**
@@ -59,11 +60,14 @@ export function dayLabel(plannedFor: string | null): string {
 export async function setPostMedia(
 	itemId: string,
 	media: ContentMedia,
+	/** Set in the same write, so the rest of a group gets both together. */
+	format?: "image" | "video",
 ): Promise<void> {
 	const replaces = media.kind === "video" ? ["video"] : ["photo", "generated"];
 	await getDb()
 		.update(contentItem)
 		.set({
+			...(format ? { format } : {}),
 			media: sql`(
 				select coalesce(jsonb_agg(m), '[]'::jsonb)
 				from jsonb_array_elements(coalesce(${contentItem.media}, '[]'::jsonb)) m
@@ -72,6 +76,7 @@ export async function setPostMedia(
 			updatedAt: new Date(),
 		})
 		.where(eq(contentItem.id, itemId));
+	await spreadMedia(itemId);
 }
 
 /** A photo or video sent as a reply to a draft. */

@@ -35,7 +35,7 @@ export const listOrganizations = createServerFn({ method: "GET" }).handler(
 				brandSummary: brandProfile.summary,
 				createdAt: organization.createdAt,
 				/** Drafts waiting for a decision: the badge on Posts. */
-				waiting: sql<number>`(select count(*)::int from ${contentItem} where ${contentItem.orgId} = ${organization.id} and ${contentItem.status} = 'draft')`,
+				waiting: sql<number>`(select count(distinct coalesce(${contentItem.groupId}, ${contentItem.id}))::int from ${contentItem} where ${contentItem.orgId} = ${organization.id} and ${contentItem.status} = 'draft')`,
 			})
 			.from(orgMember)
 			.innerJoin(organization, eq(organization.id, orgMember.orgId))

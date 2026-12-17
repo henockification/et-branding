@@ -22,8 +22,13 @@ const WEEKLY_PLAN_CRON = "0 6 * * 1";
 const POST_IMAGES_CRON = "0 4 * * *";
 /** 08:00 Addis. */
 const DAILY_CHECK_CRON = "0 5 * * *";
-/** 10:00 Addis: today's approved posts go out to Facebook and Instagram. */
+/** 10:00 Addis: today's approved posts go out by themselves. */
 const PUBLISH_CRON = "0 7 * * *";
+/**
+ * 10:20 Addis: the rest of them. One run can only post a couple (the free
+ * plan's request budget), and a post on several channels is several posts.
+ */
+const PUBLISH_MORE_CRON = "20 7 * * *";
 
 /**
  * The Worker entry.
@@ -83,9 +88,15 @@ export default {
 					console.error("cron: daily check failed", error);
 				}),
 			);
-		} else if (controller.cron === PUBLISH_CRON) {
+		} else if (
+			controller.cron === PUBLISH_CRON ||
+			controller.cron === PUBLISH_MORE_CRON
+		) {
 			ctx.waitUntil(
-				runPublishSlot(at).catch((error) => {
+				runPublishSlot(at, {
+					// Waiting drafts are pointed out once, by the first run.
+					remindWaiting: controller.cron === PUBLISH_CRON,
+				}).catch((error) => {
 					console.error("cron: publishing failed", error);
 				}),
 			);

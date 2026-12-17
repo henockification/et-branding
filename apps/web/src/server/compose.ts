@@ -289,3 +289,29 @@ export const sendToTelegramNow = createServerFn({ method: "POST" })
 		const sent = await handOverNow(data.itemId);
 		return { sent };
 	});
+
+/**
+ * Ties the posts made for each channel into one group, so the Posts page
+ * shows them as one. Done after they were sent, so grouping never makes one
+ * channel's action spill onto another mid-way.
+ */
+export const groupPosts = createServerFn({ method: "POST" })
+	.validator(
+		z.object({
+			orgId: z.string().uuid(),
+			itemIds: z.array(z.string().uuid()).min(2).max(6),
+		}),
+	)
+	.handler(async ({ data }) => {
+		await requireModule(data.orgId, "content", "edit");
+		await getDb()
+			.update(contentItem)
+			.set({ groupId: data.itemIds[0] })
+			.where(
+				and(
+					inArray(contentItem.id, data.itemIds),
+					eq(contentItem.orgId, data.orgId),
+				),
+			);
+		return { grouped: data.itemIds.length };
+	});

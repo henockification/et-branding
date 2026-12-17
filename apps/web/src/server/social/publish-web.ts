@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { fail } from "#/server/errors";
 import { requireModule } from "#/server/modules";
+import { spreadDecision } from "#/server/post-groups";
 import { publishItem } from "#/server/social/publish";
 
 const SKIP_REASONS: Record<string, string> = {
@@ -49,6 +50,12 @@ export const publishPostNow = createServerFn({ method: "POST" })
 				.where(
 					and(eq(contentItem.id, data.itemId), eq(contentItem.status, "draft")),
 				);
+			// Approving is for the whole post; the other channels go out on
+			// their own schedule.
+			await spreadDecision(data.itemId, {
+				status: "approved",
+				reviewedBy: access.memberId,
+			});
 		}
 
 		const outcome = await publishItem(data.itemId);

@@ -14,7 +14,11 @@ import { DraftActions } from "#/components/draft-actions";
 import { EmptyState, Page } from "#/components/page";
 import { channelLabel, PostMedia } from "#/components/post-media";
 import { PublishStatus } from "#/components/publish-status";
-import { ChannelTag } from "#/components/social-logo";
+import {
+	ChannelTag,
+	isSocialNetwork,
+	SocialLogo,
+} from "#/components/social-logo";
 import { Button } from "#/components/ui/button";
 import { type ContentStatus, fetchContentQueue } from "#/server/content-queue";
 
@@ -100,6 +104,18 @@ function Posts() {
 	const selected =
 		data.items.find((item) => item.id === search.post) ?? data.items[0];
 
+	// A post on several channels is one row per channel; the list shows the
+	// idea once, with every channel on it.
+	const groups = new Map<string, Item[]>();
+	for (const item of data.items) {
+		const key = item.groupId ?? item.id;
+		groups.set(key, [...(groups.get(key) ?? []), item]);
+	}
+	const groupOf = (item: Item) => groups.get(item.groupId ?? item.id) ?? [item];
+	const rows = [...groups.values()].flatMap((members) =>
+		members[0] ? [members[0]] : [],
+	);
+
 	return (
 		<Page width="wide">
 			<header className="space-y-brand-4">
@@ -167,13 +183,14 @@ function Posts() {
 							search.post ? "hidden" : "block",
 						)}
 					>
-						{data.items.map((item) => (
+						{rows.map((item) => (
 							<QueueItem
 								key={item.id}
 								orgId={orgId}
 								item={item}
+								group={groupOf(item)}
 								today={today}
-								active={item.id === selected?.id}
+								active={groupOf(item).some((m) => m.id === selected?.id)}
 							/>
 						))}
 						<Learning orgId={orgId} learning={data.learning} />
@@ -198,6 +215,7 @@ function Posts() {
 								key={selected.id}
 								orgId={orgId}
 								item={selected}
+								group={groupOf(selected)}
 								data={data}
 								today={today}
 							/>
@@ -212,11 +230,13 @@ function Posts() {
 function QueueItem({
 	orgId,
 	item,
+	group,
 	today,
 	active,
 }: {
 	orgId: string;
 	item: Item;
+	group: Item[];
 	today: string;
 	active: boolean;
 }) {
@@ -262,11 +282,30 @@ function QueueItem({
 				<span className="line-clamp-2 text-sm font-bold leading-snug">
 					{postTitle(item)}
 				</span>
-				<ChannelTag
-					channel={item.channel}
-					label={`${channelLabel(item.channel)} · ${FORMAT_LABEL[item.format]}`}
-					className="text-xs text-muted-foreground"
-				/>
+				{group.length > 1 ? (
+					<span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+						<span className="flex -space-x-1">
+							{group.map((member) =>
+								isSocialNetwork(member.channel) ? (
+									<SocialLogo
+										key={member.id}
+										network={member.channel}
+										size={16}
+										className="rounded-full ring-2 ring-card"
+									/>
+								) : null,
+							)}
+						</span>
+						{group.map((m) => channelLabel(m.channel)).join(", ")} ·{" "}
+						{FORMAT_LABEL[item.format]}
+					</span>
+				) : (
+					<ChannelTag
+						channel={item.channel}
+						label={`${channelLabel(item.channel)} · ${FORMAT_LABEL[item.format]}`}
+						className="text-xs text-muted-foreground"
+					/>
+				)}
 			</span>
 		</Link>
 	);
@@ -329,14 +368,17 @@ function whatHappens(
 function PostDetail({
 	orgId,
 	item,
+	group,
 	data,
 	today,
 }: {
 	orgId: string;
 	item: Item;
+	group: Item[];
 	data: QueueData;
 	today: string;
 }) {
+	const search = Route.useSearch();
 	const { hour } = addisNow();
 	const status = item.status as ContentStatus;
 	const plan = whatHappens(item, data.autoChannels, today, hour);
@@ -370,6 +412,36 @@ function PostDetail({
 				<h2 className="text-xl font-extrabold tracking-tight">
 					{postTitle(item)}
 				</h2>
+				{group.length > 1 ? (
+					<nav
+						aria-label="Channels for this post"
+						className="flex flex-wrap gap-1.5 pt-1"
+					>
+						{group.map((member) => (
+							<Link
+								key={member.id}
+								to="/content/$orgId"
+								params={{ orgId }}
+								search={{ ...search, post: member.id }}
+								aria-current={member.id === item.id ? "page" : undefined}
+								className={cn(
+									"inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold no-underline",
+									member.id === item.id
+										? "border-brand bg-brand-wash text-foreground"
+										: "bg-card text-muted-foreground hover:text-foreground",
+								)}
+							>
+								{isSocialNetwork(member.channel) ? (
+									<SocialLogo network={member.channel} size={16} />
+								) : null}
+								{channelLabel(member.channel)}
+								<span className="font-semibold opacity-70">
+									· {STATUS_WORD[member.status as ContentStatus]}
+								</span>
+							</Link>
+						))}
+					</nav>
+				) : null}
 				{item.reviewedBy ? (
 					<p className="type-caption text-muted-foreground">
 						{STATUS_WORD[status]} by {item.reviewedBy}
@@ -415,6 +487,9 @@ function PostDetail({
 					{live ? (
 						<p className="rounded-xl bg-muted p-3.5 text-sm leading-relaxed text-foreground/85">
 							{plan.line}
+							{group.length > 1 && status === "draft"
+								? ` Approving or rejecting here does the same for all ${group.length} channels; the caption shown is the ${channelLabel(item.channel)} one.`
+								: ""}
 						</p>
 					) : null}
 

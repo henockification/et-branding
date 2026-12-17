@@ -149,6 +149,12 @@ export const contentItem = pgTable(
 		}),
 		reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
 		publishedAt: timestamp("published_at", { withTimezone: true }),
+		/**
+		 * One idea posted on several channels is one row per channel, all
+		 * sharing a group id: the first row's own id. Null for a post that
+		 * stands alone. Decisions and media spread across the group.
+		 */
+		groupId: uuid("group_id"),
 		/** Optional tie to an event the item promotes. */
 		eventId: uuid("event_id").references(() => event.id, {
 			onDelete: "set null",
@@ -161,6 +167,7 @@ export const contentItem = pgTable(
 		index("content_items_event_id_idx").on(table.eventId),
 		index("content_items_org_origin_idx").on(table.orgId, table.origin),
 		index("content_items_org_planned_idx").on(table.orgId, table.plannedFor),
+		index("content_items_group_id_idx").on(table.groupId),
 	],
 );
 

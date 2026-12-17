@@ -184,9 +184,10 @@ async function checkWorkspace(
 
 	const today = addisDate(now);
 	const last = addisDate(now, LOOKAHEAD_DAYS);
-	const items: Upcoming[] = await getDb()
+	const items: (Upcoming & { groupId: string | null })[] = await getDb()
 		.select({
 			id: contentItem.id,
+			groupId: contentItem.groupId,
 			status: contentItem.status,
 			plannedFor: contentItem.plannedFor,
 			angle: contentItem.angle,
@@ -240,6 +241,8 @@ async function checkWorkspace(
 	const videoBriefs: Upcoming[] = [];
 
 	for (const item of live) {
+		// A post on several channels is reminded about once, by its main post.
+		if (item.groupId && item.groupId !== item.id) continue;
 		const when = escapeHtml(dayLabel(item.plannedFor));
 		if (item.status === "draft") {
 			notes.push(`• ${when} is still a draft waiting for approval.`);

@@ -16,6 +16,7 @@ import { z } from "zod";
 import { generatePostImage } from "#/server/content-images";
 import { fail } from "#/server/errors";
 import { readModuleAccess, requireModule } from "#/server/modules";
+import { spreadMedia } from "#/server/post-groups";
 import { setPostMedia } from "#/server/telegram/post-media";
 
 /**
@@ -72,6 +73,7 @@ export const setPostFormat = createServerFn({ method: "POST" })
 			.update(contentItem)
 			.set({ format: data.format, updatedAt: new Date() })
 			.where(eq(contentItem.id, data.itemId));
+		await spreadMedia(data.itemId);
 		return { format: data.format };
 	});
 
@@ -92,6 +94,7 @@ export const removePostMedia = createServerFn({ method: "POST" })
 				updatedAt: new Date(),
 			})
 			.where(eq(contentItem.id, data.itemId));
+		await spreadMedia(data.itemId);
 		return { removed: true };
 	});
 
@@ -153,13 +156,17 @@ export const attachPromoToPost = createServerFn({ method: "POST" })
 
 		const mime = promo.outputMime ?? "application/octet-stream";
 		if (promo.kind === "image") {
-			await setPostMedia(data.itemId, {
-				kind: "generated",
-				id: crypto.randomUUID(),
-				key: promo.outputKey,
-				mime,
-				generationId: promo.id,
-			});
+			await setPostMedia(
+				data.itemId,
+				{
+					kind: "generated",
+					id: crypto.randomUUID(),
+					key: promo.outputKey,
+					mime,
+					generationId: promo.id,
+				},
+				"image",
+			);
 		} else {
 			const video: ContentVideo = {
 				kind: "video",
@@ -170,7 +177,7 @@ export const attachPromoToPost = createServerFn({ method: "POST" })
 				source: "marketing",
 				generationId: promo.id,
 			};
-			await setPostMedia(data.itemId, video);
+			await setPostMedia(data.itemId, video, "video");
 		}
 		await getDb()
 			.update(contentItem)
@@ -235,6 +242,7 @@ export const fetchPlanCalendar = createServerFn({ method: "GET" })
 				channel: contentItem.channel,
 				status: contentItem.status,
 				media: contentItem.media,
+				groupId: contentItem.groupId,
 			})
 			.from(contentItem)
 			.where(
@@ -252,10 +260,20 @@ export const fetchPlanCalendar = createServerFn({ method: "GET" })
 			const key = iso(date);
 			return {
 				date: key,
+				// One entry per idea: a post on several channels lists them all.
 				posts: items
-					.filter((item) => item.plannedFor === key)
-					.map(({ media, ...item }) => ({
+					.filter(
+						(item) =>
+							item.plannedFor === key &&
+							(item.groupId === null || item.groupId === item.id),
+					)
+					.map(({ media, groupId, ...item }) => ({
 						...item,
+						channels: groupId
+							? items
+									.filter((other) => other.groupId === groupId)
+									.map((other) => other.channel)
+							: [item.channel],
 						ready:
 							item.status === "approved" &&
 							(item.format === "text" ||

@@ -110,11 +110,7 @@ export const Route = createFileRoute("/api/content/video/$itemId")({
 					source: "upload",
 					filename,
 				};
-				await setPostMedia(item.id, video);
-				await getDb()
-					.update(contentItem)
-					.set({ format: "video", updatedAt: new Date() })
-					.where(eq(contentItem.id, item.id));
+				await setPostMedia(item.id, video, "video");
 
 				return json({ mediaId: id });
 			},

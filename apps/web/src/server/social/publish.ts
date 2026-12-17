@@ -526,7 +526,11 @@ export async function settlePublications(orgId?: string): Promise<number> {
  * The 10:00 run: today's approved posts go out; today's posts still waiting
  * for approval are pointed out, since approving them now sends them at once.
  */
-export async function runPublishSlot(now = new Date()): Promise<void> {
+export async function runPublishSlot(
+	now = new Date(),
+	options: { remindWaiting?: boolean } = {},
+): Promise<void> {
+	const remindWaiting = options.remindWaiting ?? true;
 	if (addisHour(now) < PUBLISH_HOUR) return;
 	const pilot = postingPilotOrgs();
 	if (pilot?.length === 0) return;
@@ -586,7 +590,7 @@ export async function runPublishSlot(now = new Date()): Promise<void> {
 		spent += cost;
 	}
 
-	for (const [orgId, channels] of waiting) {
+	for (const [orgId, channels] of remindWaiting ? waiting : []) {
 		const chats = await approverChats(orgId);
 		const text = `⏸ Today's ${channels.join(" and ")} post is still a draft, so it didn't go out at ${PUBLISH_HOUR}:00. Approve it and it goes out right away.`;
 		for (const chatId of chats) await tell(chatId, text);

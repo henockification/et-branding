@@ -45,9 +45,14 @@ function plannedPostSchema(channels: readonly [PostChannel, ...PostChannel[]]) {
 		/** One line on why this post exists, for the human deciding. */
 		angle: z.string(),
 		format: z.enum(["text", "image", "video"]),
-		channel: z.enum(channels),
+		/** Every channel this idea goes to; the first is its main one. */
+		channels: z.array(z.enum(channels)),
 		/** The draft itself, ready to approve. For a video, the caption. */
 		body: z.string(),
+		/** When captions are adapted: the caption for each other channel. */
+		variants: z
+			.array(z.object({ channel: z.enum(channels), body: z.string() }))
+			.optional(),
 		/** Image posts: the picture, for an image model. */
 		imageConcept: z.string().optional(),
 		/** Image posts: at most a few words printed on the picture. */
@@ -107,26 +112,75 @@ function toVideoBrief(
 
 type RawPlannedPost = z.infer<ReturnType<typeof plannedPostSchema>>;
 
+/** One idea, on one or more channels, approved once. */
 export type PlannedPost = {
 	day: (typeof WEEKDAYS)[number];
 	angle: string;
 	format: "text" | "image" | "video";
-	channel: PostChannel;
+	/** At least one; the first is the main one, whose caption is `body`. */
+	channels: PostChannel[];
 	body: string;
+	/** The caption for each channel; the main one's is `body`. */
+	bodies: Partial<Record<PostChannel, string>>;
 	visual: VisualBrief | null;
 };
 
+/** Channels that can carry a post of this format. */
+function fits(channel: PostChannel, format: PlannedPost["format"]): boolean {
+	if (channel === "tiktok") return format === "video";
+	if (channel === "instagram") return format !== "text";
+	return true;
+}
+
+/**
+ * Keeps the channels the brand uses that can carry the format, in the
+ * order given; falls back to the first allowed one that fits.
+ */
+function channelsFor(
+	raw: readonly PostChannel[],
+	format: PlannedPost["format"],
+	allowed: readonly PostChannel[],
+): PostChannel[] {
+	const picked = [...new Set(raw)].filter(
+		(c) => allowed.includes(c) && fits(c, format),
+	);
+	if (picked.length > 0) return picked;
+	const fallback = allowed.find((c) => fits(c, format)) ?? allowed[0];
+	return fallback ? [fallback] : ["facebook"];
+}
+
 /** Normalises what the model returned; a format without its brief degrades. */
-function toPlannedPost(raw: RawPlannedPost): PlannedPost {
+function toPlannedPost(
+	raw: RawPlannedPost,
+	allowed: readonly PostChannel[],
+	adapted: boolean,
+): PlannedPost {
+	const body = clip(raw.body, 1200);
+	const variants = new Map(
+		(adapted ? (raw.variants ?? []) : [])
+			.filter((v) => v.body.trim().length >= 10)
+			.map((v) => [v.channel, clip(v.body, 1200)] as const),
+	);
+	const withChannels = (format: PlannedPost["format"]) => {
+		const channels = channelsFor(raw.channels, format, allowed);
+		const main = channels[0] as PostChannel;
+		const bodies: Partial<Record<PostChannel, string>> = {};
+		for (const channel of channels) {
+			bodies[channel] =
+				channel === main ? body : (variants.get(channel) ?? body);
+		}
+		return { channels, bodies };
+	};
 	const base = {
 		day: raw.day,
 		angle: clip(raw.angle, 200),
-		channel: raw.channel,
-		body: clip(raw.body, 1200),
+		body,
 	};
 	const video =
 		raw.format === "video" && raw.video ? toVideoBrief(raw.video) : null;
-	if (video) return { ...base, format: "video", visual: video };
+	if (video) {
+		return { ...base, format: "video", ...withChannels("video"), visual: video };
+	}
 	if (
 		(raw.format === "image" || raw.format === "video") &&
 		raw.imageConcept &&
@@ -135,6 +189,7 @@ function toPlannedPost(raw: RawPlannedPost): PlannedPost {
 		return {
 			...base,
 			format: "image",
+			...withChannels("image"),
 			visual: {
 				kind: "image",
 				concept: clip(raw.imageConcept, 600),
@@ -144,7 +199,7 @@ function toPlannedPost(raw: RawPlannedPost): PlannedPost {
 			},
 		};
 	}
-	return { ...base, format: "text", visual: null };
+	return { ...base, format: "text", ...withChannels("text"), visual: null };
 }
 
 export type WeekPlan = {
@@ -182,6 +237,7 @@ export async function planWeek(options: {
 
 	const posting = resolvePosting(options.posting ?? DEFAULT_POSTING);
 	const channels = posting.channels as [PostChannel, ...PostChannel[]];
+	const adapted = posting.captions === "adapted" && channels.length > 1;
 	const textPosts =
 		posting.postsPerWeek - posting.imagesPerWeek - posting.videosPerWeek;
 
@@ -221,7 +277,11 @@ export async function planWeek(options: {
 			"",
 			"Rules:",
 			`- ${posting.postsPerWeek} posts, on different days: ${posting.imagesPerWeek} with an image, ${posting.videosPerWeek} with a video, ${Math.max(0, textPosts)} text only.`,
-			`- Channels: ${channels.map((c) => POST_CHANNEL_LABELS[c]).join(", ")}. Pick the best one for each post: TikTok only for video; LinkedIn for professional, business-facing posts; Instagram for visual posts; Facebook for community and events.`,
+			`- Channels: ${channels.map((c) => POST_CHANNEL_LABELS[c]).join(", ")}. Each post is one idea; list in channels every channel it genuinely suits, main one first. The same idea goes out on all of them at once, so this is how the brand stays active everywhere without extra work.`,
+			"- Not every idea belongs everywhere: TikTok only for video; Instagram only with an image or video; LinkedIn only for professional, business-facing ideas, and on at most 3 posts a week; Facebook suits most ideas.",
+			adapted
+				? "- body is the caption for the main (first) channel. In variants, give a caption for each other channel in channels, adapted to it: Instagram short with a few relevant hashtags; LinkedIn professional and clear, no slang or emoji runs; Facebook warm and conversational; TikTok one punchy line. Same idea and facts in each."
+				: "- body is used, word for word, on every channel in channels. Leave variants empty.",
 			"- Vary the purpose: something useful, something human, something that asks for business. Not five adverts.",
 			"- Each post must stand on its own. No 'part 2 of'.",
 			"- Do not invent facts: no dates, prices, venues, names or numbers you were not given.",
@@ -253,7 +313,9 @@ export async function planWeek(options: {
 	}
 
 	return {
-		posts: usable.slice(0, posting.postsPerWeek + 1).map(toPlannedPost),
+		posts: usable
+			.slice(0, posting.postsPerWeek + 1)
+			.map((post) => toPlannedPost(post, channels, adapted)),
 		cost: estimateCost(modelId, result.usage),
 		modelId,
 		language,

@@ -31,6 +31,7 @@ import {
 	verifyLinkToken,
 } from "@et/telegram";
 import { seatUsage } from "#/server/invite-core";
+import { spreadDecision } from "#/server/post-groups";
 import { afterApproval } from "#/server/social/publish";
 import { capturePastPost, describeBrain } from "#/server/telegram/capture";
 import {
@@ -1080,6 +1081,8 @@ async function handleCallback(query: {
 	});
 
 	if (status === "approved") await afterApproval(item.id);
+	// A post on several channels is decided once, for all of them.
+	await spreadDecision(item.id, { status, reviewedBy: member.memberId });
 
 	if (status === "rejected") {
 		await promptForReason({

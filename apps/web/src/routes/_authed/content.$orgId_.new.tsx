@@ -23,6 +23,7 @@ import { Textarea } from "#/components/ui/textarea";
 import {
 	COMPOSE_CHANNELS,
 	fetchComposeOptions,
+	groupPosts,
 	saveWebPost,
 	sendToTelegramNow,
 	shareMedia,
@@ -384,6 +385,11 @@ function NewPost() {
 					return itemId ? [act(target, itemId)] : [];
 				}),
 			);
+			if (done.length > 1) {
+				await groupPosts({
+					data: { orgId, itemIds: done.map((result) => result.itemId) },
+				}).catch(() => {});
+			}
 			setResults(done);
 		} catch (caught) {
 			setError(errorText(caught));

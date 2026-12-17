@@ -5,6 +5,7 @@ import {
 } from "@et/agents";
 import { agentRun, and, contentItem, eq, getDb, sql } from "@et/db";
 import { escapeHtml, TelegramError, truncateForTelegram } from "@et/telegram";
+import { spreadBody } from "#/server/post-groups";
 import { getTelegram } from "#/server/telegram/client";
 import {
 	draftFooter,
@@ -159,6 +160,7 @@ export async function refineDraft(
 	}
 
 	if (!updated) return { status: "decided" };
+	await spreadBody(item.id, item.body, body, false);
 
 	try {
 		await telegram.editMessageText({

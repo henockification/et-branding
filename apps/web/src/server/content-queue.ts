@@ -17,6 +17,7 @@ import { z } from "zod";
 import { fail } from "#/server/errors";
 import { readModuleAccess, requireModule } from "#/server/modules";
 import { isPostingPilot } from "#/server/pilot";
+import { spreadBody, spreadDecision } from "#/server/post-groups";
 import { autoChannels } from "#/server/social/auto-channels";
 import { afterApproval, settlePublications } from "#/server/social/publish";
 
@@ -63,6 +64,7 @@ export const fetchContentQueue = createServerFn({ method: "GET" })
 				originalBody: contentItem.originalBody,
 				status: contentItem.status,
 				channel: contentItem.channel,
+				groupId: contentItem.groupId,
 				language: contentItem.language,
 				feedback: contentItem.feedback,
 				createdAt: contentItem.createdAt,
@@ -114,7 +116,8 @@ export const fetchContentQueue = createServerFn({ method: "GET" })
 		const counts = await db
 			.select({
 				status: contentItem.status,
-				count: sql<number>`count(*)::int`,
+				// A post on several channels counts once.
+				count: sql<number>`count(distinct coalesce(${contentItem.groupId}, ${contentItem.id}))::int`,
 			})
 			.from(contentItem)
 			.where(eq(contentItem.orgId, data.orgId))
@@ -123,7 +126,8 @@ export const fetchContentQueue = createServerFn({ method: "GET" })
 		const originCounts = await db
 			.select({
 				origin: contentItem.origin,
-				count: sql<number>`count(*)::int`,
+				// A post on several channels counts once.
+				count: sql<number>`count(distinct coalesce(${contentItem.groupId}, ${contentItem.id}))::int`,
 			})
 			.from(contentItem)
 			.where(eq(contentItem.orgId, data.orgId))
@@ -233,6 +237,10 @@ export const decideDraft = createServerFn({ method: "POST" })
 			fail("That draft was already decided.", 409);
 		}
 		if (data.decision === "approved") await afterApproval(data.itemId);
+		await spreadDecision(data.itemId, {
+			status: data.decision,
+			reviewedBy: access.memberId,
+		});
 
 		return { status: data.decision };
 	});
@@ -286,6 +294,11 @@ export const editDraft = createServerFn({ method: "POST" })
 			})
 			.where(eq(contentItem.id, data.itemId));
 		await afterApproval(data.itemId);
+		await spreadBody(data.itemId, item.body, data.body, true);
+		await spreadDecision(data.itemId, {
+			status: "approved",
+			reviewedBy: access.memberId,
+		});
 
 		return { status: "approved" as const };
 	});
