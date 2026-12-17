@@ -29,6 +29,8 @@ import { Route as ApiMarketingProductsRouteImport } from './routes/api/marketing
 import { Route as ApiMediaItemIdRouteImport } from './routes/api/media/$itemId'
 import { Route as ApiPublicMediaTokenRouteImport } from './routes/api/public-media/$token'
 import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
+import { Route as ApiWebhooksMetaRouteImport } from './routes/api/webhooks/meta'
+import { Route as AuthedContentOrgIdCommentsRouteImport } from './routes/_authed/content.$orgId_.comments'
 import { Route as AuthedContentOrgIdNewRouteImport } from './routes/_authed/content.$orgId_.new'
 import { Route as AuthedMarketingOrgIdIndexRouteImport } from './routes/_authed/marketing.$orgId.index'
 import { Route as AuthedMarketingOrgIdProductIdRouteImport } from './routes/_authed/marketing.$orgId.$productId'
@@ -148,6 +150,17 @@ const ApiTelegramWebhookRoute = ApiTelegramWebhookRouteImport.update({
   path: '/api/telegram/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWebhooksMetaRoute = ApiWebhooksMetaRouteImport.update({
+  id: '/api/webhooks/meta',
+  path: '/api/webhooks/meta',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthedContentOrgIdCommentsRoute =
+  AuthedContentOrgIdCommentsRouteImport.update({
+    id: '/content/$orgId_/comments',
+    path: '/content/$orgId/comments',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedContentOrgIdNewRoute = AuthedContentOrgIdNewRouteImport.update({
   id: '/content/$orgId_/new',
   path: '/content/$orgId/new',
@@ -272,6 +285,8 @@ export interface FileRoutesByFullPath {
   '/api/media/$itemId': typeof ApiMediaItemIdRoute
   '/api/public-media/$token': typeof ApiPublicMediaTokenRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
+  '/api/webhooks/meta': typeof ApiWebhooksMetaRoute
+  '/content/$orgId/comments': typeof AuthedContentOrgIdCommentsRoute
   '/content/$orgId/new': typeof AuthedContentOrgIdNewRoute
   '/marketing/$orgId/$productId': typeof AuthedMarketingOrgIdProductIdRoute
   '/workspace/$orgId/brand': typeof AuthedWorkspaceOrgIdBrandRoute
@@ -311,6 +326,8 @@ export interface FileRoutesByTo {
   '/api/media/$itemId': typeof ApiMediaItemIdRoute
   '/api/public-media/$token': typeof ApiPublicMediaTokenRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
+  '/api/webhooks/meta': typeof ApiWebhooksMetaRoute
+  '/content/$orgId/comments': typeof AuthedContentOrgIdCommentsRoute
   '/content/$orgId/new': typeof AuthedContentOrgIdNewRoute
   '/marketing/$orgId/$productId': typeof AuthedMarketingOrgIdProductIdRoute
   '/workspace/$orgId/brand': typeof AuthedWorkspaceOrgIdBrandRoute
@@ -352,6 +369,8 @@ export interface FileRoutesById {
   '/api/media/$itemId': typeof ApiMediaItemIdRoute
   '/api/public-media/$token': typeof ApiPublicMediaTokenRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
+  '/api/webhooks/meta': typeof ApiWebhooksMetaRoute
+  '/_authed/content/$orgId_/comments': typeof AuthedContentOrgIdCommentsRoute
   '/_authed/content/$orgId_/new': typeof AuthedContentOrgIdNewRoute
   '/_authed/marketing/$orgId/$productId': typeof AuthedMarketingOrgIdProductIdRoute
   '/_authed/workspace/$orgId/brand': typeof AuthedWorkspaceOrgIdBrandRoute
@@ -393,6 +412,8 @@ export interface FileRouteTypes {
     | '/api/media/$itemId'
     | '/api/public-media/$token'
     | '/api/telegram/webhook'
+    | '/api/webhooks/meta'
+    | '/content/$orgId/comments'
     | '/content/$orgId/new'
     | '/marketing/$orgId/$productId'
     | '/workspace/$orgId/brand'
@@ -432,6 +453,8 @@ export interface FileRouteTypes {
     | '/api/media/$itemId'
     | '/api/public-media/$token'
     | '/api/telegram/webhook'
+    | '/api/webhooks/meta'
+    | '/content/$orgId/comments'
     | '/content/$orgId/new'
     | '/marketing/$orgId/$productId'
     | '/workspace/$orgId/brand'
@@ -472,6 +495,8 @@ export interface FileRouteTypes {
     | '/api/media/$itemId'
     | '/api/public-media/$token'
     | '/api/telegram/webhook'
+    | '/api/webhooks/meta'
+    | '/_authed/content/$orgId_/comments'
     | '/_authed/content/$orgId_/new'
     | '/_authed/marketing/$orgId/$productId'
     | '/_authed/workspace/$orgId/brand'
@@ -510,6 +535,7 @@ export interface RootRouteChildren {
   ApiMediaItemIdRoute: typeof ApiMediaItemIdRoute
   ApiPublicMediaTokenRoute: typeof ApiPublicMediaTokenRoute
   ApiTelegramWebhookRoute: typeof ApiTelegramWebhookRoute
+  ApiWebhooksMetaRoute: typeof ApiWebhooksMetaRoute
   ApiBrandAssetAssetIdRoute: typeof ApiBrandAssetAssetIdRoute
   ApiBrandKitOrgIdRoute: typeof ApiBrandKitOrgIdRoute
   ApiContentImageItemIdRoute: typeof ApiContentImageItemIdRoute
@@ -664,6 +690,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTelegramWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/webhooks/meta': {
+      id: '/api/webhooks/meta'
+      path: '/api/webhooks/meta'
+      fullPath: '/api/webhooks/meta'
+      preLoaderRoute: typeof ApiWebhooksMetaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authed/content/$orgId_/comments': {
+      id: '/_authed/content/$orgId_/comments'
+      path: '/content/$orgId/comments'
+      fullPath: '/content/$orgId/comments'
+      preLoaderRoute: typeof AuthedContentOrgIdCommentsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/content/$orgId_/new': {
       id: '/_authed/content/$orgId_/new'
       path: '/content/$orgId/new'
@@ -797,6 +837,7 @@ interface AuthedRouteChildren {
   AuthedAdminRoute: typeof AuthedAdminRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedContentOrgIdRoute: typeof AuthedContentOrgIdRoute
+  AuthedContentOrgIdCommentsRoute: typeof AuthedContentOrgIdCommentsRoute
   AuthedContentOrgIdNewRoute: typeof AuthedContentOrgIdNewRoute
   AuthedMarketingOrgIdProductIdRoute: typeof AuthedMarketingOrgIdProductIdRoute
   AuthedWorkspaceOrgIdBrandRoute: typeof AuthedWorkspaceOrgIdBrandRoute
@@ -811,6 +852,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedAdminRoute: AuthedAdminRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedContentOrgIdRoute: AuthedContentOrgIdRoute,
+  AuthedContentOrgIdCommentsRoute: AuthedContentOrgIdCommentsRoute,
   AuthedContentOrgIdNewRoute: AuthedContentOrgIdNewRoute,
   AuthedMarketingOrgIdProductIdRoute: AuthedMarketingOrgIdProductIdRoute,
   AuthedWorkspaceOrgIdBrandRoute: AuthedWorkspaceOrgIdBrandRoute,
@@ -842,6 +884,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMediaItemIdRoute: ApiMediaItemIdRoute,
   ApiPublicMediaTokenRoute: ApiPublicMediaTokenRoute,
   ApiTelegramWebhookRoute: ApiTelegramWebhookRoute,
+  ApiWebhooksMetaRoute: ApiWebhooksMetaRoute,
   ApiBrandAssetAssetIdRoute: ApiBrandAssetAssetIdRoute,
   ApiBrandKitOrgIdRoute: ApiBrandKitOrgIdRoute,
   ApiContentImageItemIdRoute: ApiContentImageItemIdRoute,

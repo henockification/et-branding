@@ -20,6 +20,11 @@ export const META_SCOPES = [
 	"business_management", // Pages owned through a Business portfolio
 	"instagram_basic", // the Instagram account's name
 	"instagram_content_publish", // posting to Instagram
+	// Comment replies:
+	"pages_manage_metadata", // being told when a comment arrives
+	"pages_read_user_content", // reading comments on the Page's posts
+	"pages_manage_engagement", // replying to and hiding comments
+	"instagram_manage_comments", // the same on Instagram
 ];
 
 /** A Graph API refusal, with whether reconnecting is the fix. */
@@ -329,4 +334,80 @@ export async function publishInstagramContainer(input: {
 		params: { fields: "permalink" },
 	}).catch(() => ({ permalink: undefined }));
 	return { externalId: media.id, permalink: details.permalink ?? null };
+}
+
+/**
+ * Asks Meta to tell the app about new comments on the Page (and, through
+ * it, its Instagram account). Needs the comment permissions; false when the
+ * person connected before those were asked for.
+ */
+export async function subscribeToComments(
+	pageId: string,
+	pageToken: string,
+): Promise<boolean> {
+	try {
+		await graph(`/${pageId}/subscribed_apps`, {
+			token: pageToken,
+			method: "POST",
+			params: { subscribed_fields: "feed" },
+		});
+		return true;
+	} catch (error) {
+		console.error(`meta: subscribing page ${pageId} to comments failed`, error);
+		return false;
+	}
+}
+
+/** Answers a comment in its thread. Returns the reply's id. */
+export async function replyToComment(input: {
+	platform: "facebook" | "instagram";
+	commentId: string;
+	message: string;
+	pageToken: string;
+}): Promise<string> {
+	const path =
+		input.platform === "facebook"
+			? `/${input.commentId}/comments`
+			: `/${input.commentId}/replies`;
+	const created = await graph<{ id: string }>(path, {
+		token: input.pageToken,
+		method: "POST",
+		params: { message: input.message },
+	});
+	return created.id;
+}
+
+/** Hides a comment from the public, or shows it again. */
+export async function setCommentHidden(input: {
+	platform: "facebook" | "instagram";
+	commentId: string;
+	hidden: boolean;
+	pageToken: string;
+}): Promise<void> {
+	await graph(`/${input.commentId}`, {
+		token: input.pageToken,
+		method: "POST",
+		params:
+			input.platform === "facebook"
+				? { is_hidden: String(input.hidden) }
+				: { hide: String(input.hidden) },
+	});
+}
+
+/** The text of a post or comment, for context. Null when Meta won't say. */
+export async function fetchText(
+	objectId: string,
+	pageToken: string,
+	platform: "facebook" | "instagram",
+): Promise<string | null> {
+	try {
+		const field = platform === "facebook" ? "message" : "caption";
+		const result = await graph<Record<string, string | undefined>>(
+			`/${objectId}`,
+			{ token: pageToken, params: { fields: field } },
+		);
+		return result[field] ?? null;
+	} catch {
+		return null;
+	}
 }

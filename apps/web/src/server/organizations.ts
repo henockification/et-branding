@@ -6,6 +6,7 @@ import {
 	getDb,
 	organization,
 	orgMember,
+	socialComment,
 	sql,
 } from "@et/db";
 import { createServerFn } from "@tanstack/react-start";
@@ -36,6 +37,8 @@ export const listOrganizations = createServerFn({ method: "GET" }).handler(
 				createdAt: organization.createdAt,
 				/** Drafts waiting for a decision: the badge on Posts. */
 				waiting: sql<number>`(select count(distinct coalesce(${contentItem.groupId}, ${contentItem.id}))::int from ${contentItem} where ${contentItem.orgId} = ${organization.id} and ${contentItem.status} = 'draft')`,
+				/** Comments waiting for a person: the badge on Comments. */
+				commentsWaiting: sql<number>`(select count(*)::int from ${socialComment} where ${socialComment.orgId} = ${organization.id} and ${socialComment.status} in ('pending', 'held', 'failed'))`,
 			})
 			.from(orgMember)
 			.innerJoin(organization, eq(organization.id, orgMember.orgId))

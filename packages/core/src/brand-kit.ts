@@ -71,6 +71,42 @@ export const POST_CHANNEL_LABELS: Record<PostChannel, string> = {
 export const POST_FORMATS = ["text", "image", "video"] as const;
 export type PostFormat = (typeof POST_FORMATS)[number];
 
+/**
+ * Answering comments on the brand's posts.
+ * - `off`: comments are left alone.
+ * - `ask`: every reply waits for a person. The way to start, to see how it
+ *   answers.
+ * - `auto`: common comments are answered straight away; unsure ones get a
+ *   "we'll get back to you"; sensitive ones still wait for a person.
+ */
+export const COMMENT_REPLY_MODES = ["off", "ask", "auto"] as const;
+export type CommentReplyMode = (typeof COMMENT_REPLY_MODES)[number];
+
+export const replySettingsSchema = z.object({
+	mode: z.enum(COMMENT_REPLY_MODES).optional(),
+	/**
+	 * What replies may rely on: opening hours, prices, how to book, where to
+	 * find you, what never to say. Replies only state facts from here and the
+	 * brand profile.
+	 */
+	guide: z.string().trim().max(4000).optional(),
+	/** The "we'll get back to you" line, in the brand's words. */
+	holding: z.string().trim().max(300).optional(),
+});
+export type ReplySettings = z.infer<typeof replySettingsSchema>;
+
+export const DEFAULT_REPLIES: Required<ReplySettings> = {
+	mode: "off",
+	guide: "",
+	holding: "",
+};
+
+export function resolveReplies(
+	settings: ReplySettings | null | undefined,
+): Required<ReplySettings> {
+	return { ...DEFAULT_REPLIES, ...(settings ?? {}) };
+}
+
 export const postingSettingsSchema = z.object({
 	channels: z.array(z.enum(POST_CHANNELS)).max(POST_CHANNELS.length).optional(),
 	/** Posts per week the planner aims for. */
@@ -85,6 +121,8 @@ export const postingSettingsSchema = z.object({
 	 * the same caption everywhere.
 	 */
 	captions: z.enum(["adapted", "same"]).optional(),
+	/** Comment replies. Kept with posting: it is how the brand shows up. */
+	replies: replySettingsSchema.optional(),
 });
 export type PostingSettings = z.infer<typeof postingSettingsSchema>;
 
@@ -95,13 +133,18 @@ export const DEFAULT_POSTING: Required<PostingSettings> = {
 	videosPerWeek: 1,
 	autoImages: true,
 	captions: "adapted",
+	replies: DEFAULT_REPLIES,
 };
 
 /** Fills in what the brand has not set, and keeps the counts consistent. */
 export function resolvePosting(
 	settings: PostingSettings | null | undefined,
 ): Required<PostingSettings> {
-	const merged = { ...DEFAULT_POSTING, ...(settings ?? {}) };
+	const merged = {
+		...DEFAULT_POSTING,
+		...(settings ?? {}),
+		replies: resolveReplies(settings?.replies),
+	};
 	const channels =
 		merged.channels.length > 0 ? merged.channels : DEFAULT_POSTING.channels;
 	const videos = Math.min(merged.videosPerWeek, merged.postsPerWeek);

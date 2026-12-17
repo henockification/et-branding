@@ -19,6 +19,7 @@ import {
 	Lock,
 	LogOut,
 	Menu,
+	MessageCircle,
 	Monitor,
 	Moon,
 	Plus,
@@ -124,7 +125,7 @@ function initials(text: string): string {
  * The five places in a workspace. Posts and Studio are paid modules; the
  * rest are always there. Settings gathers Channels, Team and Plan.
  */
-type Section = "home" | "posts" | "studio" | "brand" | "settings";
+type Section = "home" | "posts" | "comments" | "studio" | "brand" | "settings";
 
 const SECTION_NAV: {
 	key: Section;
@@ -134,6 +135,12 @@ const SECTION_NAV: {
 }[] = [
 	{ key: "home", label: "Home", icon: House },
 	{ key: "posts", label: "Posts", icon: FileText, module: "content" },
+	{
+		key: "comments",
+		label: "Comments",
+		icon: MessageCircle,
+		module: "content",
+	},
 	{ key: "studio", label: "Studio", icon: Sparkles, module: "marketing" },
 	{ key: "brand", label: "Brand", icon: Brain },
 ];
@@ -141,6 +148,7 @@ const SECTION_NAV: {
 /** Which section the URL is in, for highlighting. */
 function useSection(): Section | null {
 	const pathname = useRouterState({ select: (s) => s.location.pathname });
+	if (/^\/content\/[^/]+\/comments/.test(pathname)) return "comments";
 	if (pathname.startsWith("/content/")) return "posts";
 	if (pathname.startsWith("/marketing/")) return "studio";
 	if (/^\/workspace\/[^/]+\/brand/.test(pathname)) return "brand";
@@ -187,6 +195,16 @@ function SectionLink({
 		case "posts":
 			return (
 				<Link to="/content/$orgId" params={params} className={className}>
+					{children}
+				</Link>
+			);
+		case "comments":
+			return (
+				<Link
+					to="/content/$orgId/comments"
+					params={params}
+					className={className}
+				>
 					{children}
 				</Link>
 			);
@@ -360,6 +378,13 @@ function WorkspaceNav({
 								>
 									{org.waiting}
 								</span>
+							) : item.key === "comments" && org.commentsWaiting > 0 ? (
+								<span
+									className="flex h-5 min-w-5 items-center justify-center rounded-full bg-needs px-1.5 text-[11px] font-bold text-white tabular-nums"
+									title={`${org.commentsWaiting} comments need you`}
+								>
+									{org.commentsWaiting}
+								</span>
 							) : item.key === "studio" && state?.credits ? (
 								<span
 									className="rounded-full bg-muted px-1.5 text-[11px] font-semibold text-muted-foreground tabular-nums"
@@ -390,6 +415,7 @@ function MobileTabs() {
 	const tabs: { key: Section; label: string; icon: typeof Users }[] = [
 		{ key: "home", label: "Home", icon: House },
 		{ key: "posts", label: "Posts", icon: FileText },
+		{ key: "comments", label: "Comments", icon: MessageCircle },
 		{ key: "studio", label: "Studio", icon: Sparkles },
 		{ key: "settings", label: "Settings", icon: Settings },
 	];
@@ -397,7 +423,7 @@ function MobileTabs() {
 	return (
 		<nav
 			aria-label="Sections"
-			className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t bg-card/95 px-2 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
+			className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-card/95 px-2 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
 		>
 			{tabs.map((tab) => {
 				const module = SECTION_NAV.find((n) => n.key === tab.key)?.module;
@@ -421,6 +447,10 @@ function MobileTabs() {
 						{tab.key === "posts" && current.waiting > 0 ? (
 							<span className="absolute top-0.5 left-1/2 ml-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-on-brand">
 								{current.waiting}
+							</span>
+						) : tab.key === "comments" && current.commentsWaiting > 0 ? (
+							<span className="absolute top-0.5 left-1/2 ml-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-needs px-1 text-[10px] font-bold text-white">
+								{current.commentsWaiting}
 							</span>
 						) : null}
 					</SectionLink>
@@ -618,6 +648,8 @@ const SECTIONS: Record<string, string> = {
 	"/_authed/workspace/$orgId/channels": "Settings",
 	"/_authed/workspace/$orgId/modules": "Settings",
 	"/_authed/content/$orgId": "Posts",
+	"/_authed/content/$orgId_/comments": "Comments",
+	"/_authed/content/$orgId_/new": "Posts",
 	"/_authed/marketing/$orgId/": "Studio",
 	"/_authed/marketing/$orgId/$productId": "Studio",
 };

@@ -179,7 +179,12 @@ function toPlannedPost(
 	const video =
 		raw.format === "video" && raw.video ? toVideoBrief(raw.video) : null;
 	if (video) {
-		return { ...base, format: "video", ...withChannels("video"), visual: video };
+		return {
+			...base,
+			format: "video",
+			...withChannels("video"),
+			visual: video,
+		};
 	}
 	if (
 		(raw.format === "image" || raw.format === "video") &&

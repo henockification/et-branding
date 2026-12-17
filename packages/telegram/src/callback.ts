@@ -23,6 +23,10 @@ export const CALLBACK_ACTIONS = [
 	"image_again",
 	"posted",
 	"skip",
+	// Comment replies: send the suggested reply, write one, or leave it.
+	"comment_send",
+	"comment_write",
+	"comment_ignore",
 ] as const;
 export type CallbackAction = (typeof CALLBACK_ACTIONS)[number];
 
@@ -41,6 +45,9 @@ const PREFIX: Record<CallbackAction, string> = {
 	image_again: "i",
 	posted: "x",
 	skip: "k",
+	comment_send: "y",
+	comment_write: "w",
+	comment_ignore: "z",
 };
 
 /** Refinements ask the agent to rewrite; they are not human decisions. */

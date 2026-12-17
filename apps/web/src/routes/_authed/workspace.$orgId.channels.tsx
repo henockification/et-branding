@@ -182,6 +182,14 @@ function Channels() {
 				</p>
 			) : null}
 
+			{view?.pilot && page && !lapsed && !page.commentsReady ? (
+				<p className="type-body rounded-xl border border-dashed p-3.5 text-muted-foreground">
+					To answer comments on your posts,{" "}
+					{canManage ? "reconnect" : "an admin needs to reconnect"} Facebook and
+					allow the new comment permissions.
+				</p>
+			) : null}
+
 			<ul className="space-y-3">
 				<ChannelRow
 					network="facebook"

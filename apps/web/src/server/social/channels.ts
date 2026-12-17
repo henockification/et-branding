@@ -8,7 +8,12 @@ import {
 	type LinkedInView,
 	linkedInView,
 } from "#/server/social/linkedin-channels";
-import { listPages, type MetaPage, metaConfigured } from "#/server/social/meta";
+import {
+	listPages,
+	type MetaPage,
+	metaConfigured,
+	subscribeToComments,
+} from "#/server/social/meta";
 import {
 	decryptCredentials,
 	encryptCredentials,
@@ -38,6 +43,8 @@ type PageMetadata = {
 	kind: "page";
 	instagramId: string | null;
 	instagramUsername: string | null;
+	/** Meta tells the app about new comments; false before reconnecting. */
+	commentsReady?: boolean;
 };
 
 /** What publishing needs to post for a workspace. */
@@ -57,6 +64,7 @@ async function savePage(orgId: string, page: MetaPage): Promise<void> {
 		kind: "page",
 		instagramId: page.instagram?.id ?? null,
 		instagramUsername: page.instagram?.username ?? null,
+		commentsReady: await subscribeToComments(page.id, page.token),
 	};
 	// One Page per workspace: connecting another replaces it.
 	await db
@@ -204,6 +212,8 @@ export type ChannelsView = {
 		status: "connected" | "expired" | "revoked";
 		instagram: string | null;
 		hasInstagram: boolean;
+		/** Comment replies can work: connected since they were added. */
+		commentsReady: boolean;
 	} | null;
 	signedInAs: string | null;
 	choices: PageChoice[];
@@ -245,6 +255,7 @@ export const fetchChannels = createServerFn({ method: "GET" })
 						status: pageRow.status,
 						instagram: pageMeta.instagramUsername ?? null,
 						hasInstagram: Boolean(pageMeta.instagramId),
+						commentsReady: pageMeta.commentsReady === true,
 					}
 				: null,
 			signedInAs: userRow?.displayName ?? null,

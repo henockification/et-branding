@@ -30,6 +30,7 @@ import {
 	verifyInviteToken,
 	verifyLinkToken,
 } from "@et/telegram";
+import { closeComment, commentDraft, replyAsPerson } from "#/server/comments";
 import { seatUsage } from "#/server/invite-core";
 import { spreadDecision } from "#/server/post-groups";
 import { afterApproval } from "#/server/social/publish";
@@ -250,6 +251,30 @@ async function handleMessage(input: {
 		});
 
 		await reportRefineOutcome(input.chatId, outcome);
+		return;
+	}
+
+	// A reply to a comment notice is the answer to send to the commenter.
+	if (ref?.kind === "comment") {
+		if (member.role === "member") {
+			await tell(
+				input.chatId,
+				"Only an owner or approver can answer comments.",
+			);
+			return;
+		}
+		const outcome = await replyAsPerson({
+			orgId: member.orgId,
+			commentRef: ref.id,
+			message: input.text,
+			memberId: member.memberId,
+		});
+		await tell(
+			input.chatId,
+			outcome.ok
+				? "✅ Sent."
+				: `Couldn't send it: ${escapeHtml(outcome.error)}`,
+		);
 		return;
 	}
 
@@ -914,6 +939,22 @@ async function handleCallback(query: {
 		return;
 	}
 
+	if (
+		parsed.action === "comment_send" ||
+		parsed.action === "comment_write" ||
+		parsed.action === "comment_ignore"
+	) {
+		await handleCommentAction({
+			member,
+			queryId: query.id,
+			chatId: query.message.chat.id,
+			messageId: query.message.message_id,
+			action: parsed.action,
+			commentId: parsed.id,
+		});
+		return;
+	}
+
 	const db = getDb();
 
 	// Scoped by org as well as id: a callback payload is client-supplied, and
@@ -1170,4 +1211,64 @@ async function reportRefineOutcome(
 			);
 			return;
 	}
+}
+
+/** The buttons under a comment notice. */
+async function handleCommentAction(input: {
+	member: Member;
+	queryId: string;
+	chatId: number;
+	messageId: number;
+	action: "comment_send" | "comment_write" | "comment_ignore";
+	commentId: string;
+}): Promise<void> {
+	const telegram = getTelegram();
+	const clearButtons = () =>
+		telegram
+			.editMessageReplyMarkup({
+				chatId: input.chatId,
+				messageId: input.messageId,
+			})
+			.catch(() => {});
+
+	if (input.action === "comment_write") {
+		await acknowledge(input.queryId);
+		await telegram.sendMessage({
+			chatId: input.chatId,
+			text: `Reply to this message with the answer to send.\n<i>${formatRef(input.commentId, "comment")}</i>`,
+			replyMarkup: { force_reply: true },
+		});
+		return;
+	}
+
+	if (input.action === "comment_ignore") {
+		await closeComment({
+			orgId: input.member.orgId,
+			commentRef: input.commentId,
+			memberId: input.member.memberId,
+		});
+		await acknowledge(input.queryId, "Done.");
+		await clearButtons();
+		return;
+	}
+
+	const row = await commentDraft(input.member.orgId, input.commentId);
+	if (!row?.draftReply) {
+		await acknowledge(
+			input.queryId,
+			"There's no suggested reply for that one.",
+		);
+		return;
+	}
+	const outcome = await replyAsPerson({
+		orgId: input.member.orgId,
+		commentRef: row.id,
+		message: row.draftReply,
+		memberId: input.member.memberId,
+	});
+	await acknowledge(
+		input.queryId,
+		outcome.ok ? "Sent ✅" : outcome.error.slice(0, 180),
+	);
+	if (outcome.ok) await clearButtons();
 }

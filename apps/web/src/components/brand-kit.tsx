@@ -5,7 +5,9 @@ import {
 	POST_CHANNELS,
 	type PostChannel,
 	type PostingSettings,
+	type ReplySettings,
 	resolvePosting,
+	resolveReplies,
 	type VisualIdentity,
 } from "@et/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -89,6 +91,13 @@ function KitForm({ orgId, kit }: { orgId: string; kit: Kit }) {
 		setVisual((current) => ({
 			...current,
 			colors: { ...current.colors, [role]: value || undefined },
+		}));
+
+	const replies = resolveReplies(posting.replies);
+	const setReplies = (patch: Partial<ReplySettings>) =>
+		setPosting((current) => ({
+			...current,
+			replies: { ...resolveReplies(current.replies), ...patch },
 		}));
 
 	const toggleChannel = (channel: PostChannel, on: boolean) =>
@@ -419,6 +428,94 @@ function KitForm({ orgId, kit }: { orgId: string; kit: Kit }) {
 							</span>
 						</span>
 					</label>
+				</div>
+			</Panel>
+
+			<Panel
+				title="Comment replies"
+				description="Replies to comments on your Facebook and Instagram posts. Spam is hidden; anything sensitive always waits for you, on Telegram and under Comments."
+			>
+				<div className="space-y-brand-4">
+					<fieldset className="space-y-2">
+						<legend className="text-sm font-medium">How replies go out</legend>
+						<div className="grid gap-2 sm:grid-cols-3">
+							{(
+								[
+									{
+										value: "off",
+										title: "Off",
+										detail: "Post Brain doesn't read comments.",
+									},
+									{
+										value: "ask",
+										title: "Ask me first",
+										detail:
+											"Every comment comes to you with a suggested reply. Nothing is sent until you approve.",
+									},
+									{
+										value: "auto",
+										title: "Reply automatically",
+										detail:
+											"Common questions and thanks are answered. If it's unsure, it says you'll get back to them and tells you.",
+									},
+								] as const
+							).map((option) => (
+								<label
+									key={option.value}
+									className={cn(
+										"flex cursor-pointer flex-col gap-0.5 rounded-lg border p-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+										replies.mode === option.value
+											? "border-brand ring-1 ring-brand"
+											: "hover:border-foreground/30",
+										readOnly && "cursor-default opacity-70",
+									)}
+								>
+									<input
+										type="radio"
+										name="reply-mode"
+										className="sr-only"
+										value={option.value}
+										checked={replies.mode === option.value}
+										disabled={readOnly}
+										onChange={() => setReplies({ mode: option.value })}
+									/>
+									<span className="font-medium">{option.title}</span>
+									<span className="type-caption text-muted-foreground">
+										{option.detail}
+									</span>
+								</label>
+							))}
+						</div>
+					</fieldset>
+					<Field
+						id="reply-guide"
+						label="What to know when replying"
+						hint="Prices, opening hours, how to order, links, what never to promise. The AI only answers from this and your brand profile."
+					>
+						<Textarea
+							id="reply-guide"
+							rows={5}
+							maxLength={4000}
+							value={replies.guide}
+							disabled={readOnly}
+							placeholder="e.g. Delivery in Addis is free over 1,000 birr. Orders by DM or on 0911…. Never discuss refunds in public; ask them to DM us."
+							onChange={(event) => setReplies({ guide: event.target.value })}
+						/>
+					</Field>
+					<Field
+						id="reply-holding"
+						label="When it isn't sure"
+						hint="Sent on automatic when the answer needs you. Leave empty for a friendly default."
+					>
+						<Input
+							id="reply-holding"
+							maxLength={300}
+							value={replies.holding}
+							disabled={readOnly}
+							placeholder="Thanks for asking! We'll get back to you shortly."
+							onChange={(event) => setReplies({ holding: event.target.value })}
+						/>
+					</Field>
 				</div>
 			</Panel>
 

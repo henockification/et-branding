@@ -1,4 +1,10 @@
 export {
+	COMMENT_CATEGORIES,
+	type CommentCategory,
+	type CommentTriage,
+	triageComment,
+} from "./agents/comments.ts";
+export {
 	type BrandContext,
 	type Draft,
 	type DraftRequest,

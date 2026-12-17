@@ -17,7 +17,7 @@
  * sharing a prefix.
  */
 
-export type RefKind = "edit" | "reason" | "draft";
+export type RefKind = "edit" | "reason" | "draft" | "comment";
 
 /**
  * The label says what a reply to that message MEANS.
@@ -38,9 +38,11 @@ const LABELS: Record<RefKind, string> = {
 	edit: "Ref",
 	reason: "Why",
 	draft: "Draft",
+	// A reply to a comment notice is the answer to send to the commenter.
+	comment: "Comment",
 };
 
-const REF_PATTERN = /\b(Ref|Why|Draft):\s*([0-9a-f]{8})/i;
+const REF_PATTERN = /\b(Ref|Why|Draft|Comment):\s*([0-9a-f]{8})/i;
 
 export function formatRef(id: string, kind: RefKind = "edit"): string {
 	return `${LABELS[kind]}: ${id.replace(/-/g, "").slice(0, 8)}`;
@@ -58,7 +60,14 @@ export function parseRef(
 	const label = match[1].toLowerCase();
 
 	return {
-		kind: label === "why" ? "reason" : label === "draft" ? "draft" : "edit",
+		kind:
+			label === "why"
+				? "reason"
+				: label === "draft"
+					? "draft"
+					: label === "comment"
+						? "comment"
+						: "edit",
 		id: match[2].toLowerCase(),
 	};
 }
