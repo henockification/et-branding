@@ -121,7 +121,10 @@ export function PostMedia(props: Props) {
 						className="max-h-96 w-full rounded-md bg-muted object-contain"
 					/>
 					<figcaption className="flex flex-wrap items-center gap-x-3 gap-y-1 type-caption text-muted-foreground">
-						{picture.kind === "photo" ? (
+						{picture.kind === "photo" &&
+						picture.originalKey === picture.polishedKey ? (
+							<span>Your photo</span>
+						) : picture.kind === "photo" ? (
 							<span>
 								Your photo ({picture.selected}) ·{" "}
 								<a
@@ -155,9 +158,8 @@ export function PostMedia(props: Props) {
 
 			{props.format === "image" && !picture && open ? (
 				<p className="rounded-md border border-dashed p-3 type-caption text-muted-foreground">
-					No picture yet. One is made automatically within minutes when
-					auto-images are on — or make one now, or reply to the draft in
-					Telegram with your own photo.
+					No picture yet. Make one, upload your own photo, or reply to the draft
+					in Telegram with it.
 				</p>
 			) : null}
 
@@ -296,8 +298,19 @@ export function PostMedia(props: Props) {
 						</Button>
 					) : null}
 
+					{editable && props.format === "image" ? (
+						<MediaUpload
+							kind="image"
+							orgId={props.orgId}
+							itemId={props.itemId}
+							replacing={Boolean(picture)}
+							onDone={refresh}
+						/>
+					) : null}
+
 					{editable && props.format === "video" ? (
-						<VideoUpload
+						<MediaUpload
+							kind="video"
 							orgId={props.orgId}
 							itemId={props.itemId}
 							replacing={Boolean(video)}
@@ -328,17 +341,36 @@ export function PostMedia(props: Props) {
 	);
 }
 
-function VideoUpload({
+const UPLOAD = {
+	image: {
+		accept: "image/jpeg,image/png,image/webp,image/heic,image/heif",
+		fallbackType: "image/jpeg",
+		upload: "Upload photo",
+		replace: "Use my photo",
+	},
+	video: {
+		accept: "video/mp4,video/quicktime,video/webm",
+		fallbackType: "video/mp4",
+		upload: "Upload video",
+		replace: "Replace video",
+	},
+} as const;
+
+/** Puts a person's own photo or video on the post, replacing any before it. */
+function MediaUpload({
+	kind,
 	orgId,
 	itemId,
 	replacing,
 	onDone,
 }: {
 	orgId: string;
+	kind: "image" | "video";
 	itemId: string;
 	replacing: boolean;
 	onDone: () => void;
 }) {
+	const meta = UPLOAD[kind];
 	const input = useRef<HTMLInputElement>(null);
 	const [progress, setProgress] = useState<number | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -351,9 +383,9 @@ function VideoUpload({
 		const request = new XMLHttpRequest();
 		request.open(
 			"POST",
-			`/api/content/video/${itemId}?orgId=${encodeURIComponent(orgId)}`,
+			`/api/content/${kind}/${itemId}?orgId=${encodeURIComponent(orgId)}`,
 		);
-		request.setRequestHeader("content-type", file.type || "video/mp4");
+		request.setRequestHeader("content-type", file.type || meta.fallbackType);
 		request.setRequestHeader("x-filename", encodeURIComponent(file.name));
 		request.upload.onprogress = (event) => {
 			if (event.lengthComputable) setProgress(event.loaded / event.total);
@@ -386,7 +418,7 @@ function VideoUpload({
 			<input
 				ref={input}
 				type="file"
-				accept="video/mp4,video/quicktime,video/webm"
+				accept={meta.accept}
 				className="hidden"
 				onChange={(e) => {
 					const file = e.target.files?.[0];
@@ -404,8 +436,8 @@ function VideoUpload({
 				{progress !== null
 					? `Uploading ${Math.round(progress * 100)}%`
 					: replacing
-						? "Replace video"
-						: "Upload video"}
+						? meta.replace
+						: meta.upload}
 			</Button>
 			{error ? (
 				<span className="type-caption text-destructive" role="alert">
