@@ -12,12 +12,13 @@ function Privacy() {
 	return (
 		<LegalPage
 			title="Privacy policy"
-			updated="9 December 2026"
+			updated="18 December 2026"
 			intro={
 				<p>
 					{BRANDING.name} helps brands plan, approve and publish social media
-					posts. This page says what we keep, why, who helps us run the service,
-					and how to have it deleted.
+					posts, and answer comments on them. {BRANDING.name} is operated by{" "}
+					{BRANDING.legalEntity} (“we”). This page says what we keep, why, who
+					helps us run the service, and how to have it deleted.
 				</p>
 			}
 		>
@@ -46,6 +47,12 @@ function Privacy() {
 						publish we keep the platform's id for it and its link.
 					</li>
 					<li>
+						<strong>Comments:</strong> if a workspace turns on comment replies,
+						we keep comments left on its Facebook and Instagram posts (the text,
+						the commenter's public name and id, and when), how we sorted each
+						one, and the reply that was sent.
+					</li>
+					<li>
 						<strong>LinkedIn:</strong> when an owner connects LinkedIn, we keep
 						the profile's id and name (or the company Page's id and name) and
 						the access token LinkedIn gives us, encrypted. We ask only for
@@ -60,14 +67,18 @@ function Privacy() {
 				<p>
 					Only to run the service for you: to write drafts in your brand's
 					voice, plan your weeks, make pictures and promo videos, send you
-					drafts and notices, and publish the posts you approve. We never
-					publish anything that a person in your workspace has not approved.
+					drafts and notices, publish the posts you approve, and answer comments
+					on them. We never publish a post that a person in your workspace has
+					not approved. Comment replies follow the workspace's setting: either a
+					person approves each reply, or common questions are answered
+					automatically from information the workspace provides, spam is hidden,
+					and anything sensitive waits for a person.
 				</p>
 				<p>
 					With Facebook, Instagram and LinkedIn we only publish to the Page,
-					profile or account you chose. We do not read your messages,
-					connections, followers, ads or insights, and we do not post anywhere
-					else.
+					profile or account you chose, and only read comments on its posts when
+					comment replies are on. We do not read your messages, connections,
+					followers, ads or insights, and we do not post anywhere else.
 				</p>
 				<p>We do not sell your data, and we do not use it for advertising.</p>
 			</section>
@@ -119,7 +130,8 @@ function Privacy() {
 			<section>
 				<h2>Contact</h2>
 				<p>
-					Questions about privacy: <a href={`mailto:${email}`}>{email}</a>.
+					{BRANDING.name} is operated by {BRANDING.legalEntity}. Questions about
+					privacy: <a href={`mailto:${email}`}>{email}</a>.
 				</p>
 			</section>
 		</LegalPage>

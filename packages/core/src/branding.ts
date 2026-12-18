@@ -21,6 +21,8 @@ export const BRANDING = {
 	/** What the product actually is, for meta description and hero copy. */
 	description:
 		"Post Brain learns your brand, plans the week's social posts, and publishes them to Facebook and Instagram once you approve — so posting never quietly stops.",
+	/** The company that operates the service, for legal pages and app reviews. */
+	legalEntity: "Eternal Media & Promotion LLC",
 	/** Where people write for access, privacy questions and deletion requests. */
 	contactEmail: "hello@post-brain.com",
 	/** The public site. */

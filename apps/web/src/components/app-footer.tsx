@@ -8,7 +8,8 @@ export function AppFooter() {
 			<div className="page-wrap flex flex-wrap items-center justify-between gap-brand-4 type-caption text-muted-foreground">
 				<span className="inline-flex items-center gap-2">
 					<BrandMark size={18} />
-					{BRANDING.name} · © {new Date().getFullYear()}
+					{BRANDING.name} is a product of {BRANDING.legalEntity} · ©{" "}
+					{new Date().getFullYear()}
 				</span>
 				<nav aria-label="Legal" className="flex flex-wrap gap-x-5 gap-y-2">
 					<Link
