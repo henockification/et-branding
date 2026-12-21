@@ -42,7 +42,7 @@ export const visualIdentitySchema = z.object({
 	/** The brand's own line, e.g. "Feel the pulse of Addis". */
 	tagline: z.string().trim().max(160).optional(),
 	/** How images should feel: "bold, nightlife, high contrast, warm light". */
-	imageStyle: z.string().trim().max(600).optional(),
+	imageStyle: z.string().trim().max(4000).optional(),
 	/** `brand_assets` ids. The dark variant is stamped on light images and vice versa. */
 	logoAssetId: z.string().uuid().optional(),
 	logoOnDarkAssetId: z.string().uuid().optional(),

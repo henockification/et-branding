@@ -251,8 +251,9 @@ function KitForm({ orgId, kit }: { orgId: string; kit: Kit }) {
 					>
 						<Textarea
 							id="image-style"
-							rows={3}
-							maxLength={600}
+							rows={8}
+							maxLength={4000}
+							className="field-sizing-content max-h-[32rem] min-h-40"
 							value={visual.imageStyle ?? ""}
 							disabled={readOnly}
 							onChange={(e) =>

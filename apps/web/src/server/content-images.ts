@@ -92,7 +92,7 @@ export function postImagePrompt(options: {
 	return [
 		brief.concept,
 		`Made for ${options.brandName}'s social media.`,
-		visual.imageStyle ? `Style: ${visual.imageStyle}.` : "",
+		visual.imageStyle ? `Style guide:\n${visual.imageStyle}` : "",
 		palette
 			? `Brand colours (${palette}): weave them in naturally through light, props, clothing or graphic accents. Do not just tint the photo.`
 			: "",
