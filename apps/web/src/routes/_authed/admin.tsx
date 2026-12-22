@@ -716,21 +716,26 @@ function ModuleForm({
 			}}
 		>
 			<div className="flex items-center justify-between gap-2 sm:col-span-2">
-				<h3 className="type-label">
-					{spec.label}
-					{value.subscribed ? "" : " · not subscribed"}
-				</h3>
-				<label
-					htmlFor={`on-${id}`}
-					className="flex items-center gap-2 type-caption"
-				>
-					<Switch
-						id={`on-${id}`}
-						checked={enabled}
-						onCheckedChange={setEnabled}
-					/>
-					{enabled ? "On" : "Off"}
-				</label>
+				<h3 className="type-label">{spec.label}</h3>
+				{value.subscribed ? (
+					<label
+						htmlFor={`on-${id}`}
+						className="flex items-center gap-2 type-caption"
+					>
+						<Switch
+							id={`on-${id}`}
+							checked={enabled}
+							onCheckedChange={setEnabled}
+						/>
+						{enabled ? "On" : "Off"}
+					</label>
+				) : (
+					// Nothing is saved until "Add": a switch here would look on
+					// while the workspace still doesn't have the module.
+					<span className="rounded-full bg-muted px-2.5 py-0.5 type-caption font-semibold text-muted-foreground">
+						Not added
+					</span>
+				)}
 			</div>
 			<Field id={`paid-${id}`} label="Paid until">
 				<Input
