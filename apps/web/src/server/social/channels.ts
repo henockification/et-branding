@@ -2,6 +2,7 @@ import { and, eq, getDb, integration, sql } from "@et/db";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireAccess } from "#/server/access";
+import type { AdAccountChoice } from "#/server/ads/accounts";
 import { fail } from "#/server/errors";
 import { isPostingPilot } from "#/server/pilot";
 import {
@@ -10,6 +11,7 @@ import {
 } from "#/server/social/linkedin-channels";
 import {
 	listPages,
+	type MetaAdAccount,
 	type MetaPage,
 	metaConfigured,
 	subscribeToComments,
@@ -22,7 +24,7 @@ import {
 /**
  * Which social accounts a workspace has connected, kept in `integrations`.
  *
- * Meta is two kinds of row:
+ * Meta is two kinds of row (three with Ads Insights, see `ads/accounts.ts`):
  * - `user`: the person who signed in, with their long-lived token and the
  *   Pages they could pick from. Kept so a different Page can be chosen later
  *   without signing in again.
@@ -38,7 +40,13 @@ type PageChoice = {
 	instagram: { id: string; username: string | null } | null;
 };
 
-type UserMetadata = { kind: "user"; userName: string; pages: PageChoice[] };
+type UserMetadata = {
+	kind: "user";
+	userName: string;
+	pages: PageChoice[];
+	/** Ad accounts they can read, for Ads Insights. Empty without `ads_read`. */
+	adAccounts?: AdAccountChoice[];
+};
 type PageMetadata = {
 	kind: "page";
 	instagramId: string | null;
@@ -107,6 +115,7 @@ export async function saveMetaLogin(input: {
 	token: string;
 	expiresAt: Date | null;
 	pages: MetaPage[];
+	adAccounts?: MetaAdAccount[];
 }): Promise<"connected" | "choose" | "no_pages"> {
 	const db = getDb();
 	const metadata: UserMetadata = {
@@ -117,6 +126,9 @@ export async function saveMetaLogin(input: {
 			name,
 			instagram,
 		})),
+		adAccounts: (input.adAccounts ?? []).map(
+			({ id, name, currency, active }) => ({ id, name, currency, active }),
+		),
 	};
 	// Only the latest sign-in is kept.
 	await db

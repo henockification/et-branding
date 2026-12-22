@@ -8,6 +8,11 @@
  */
 
 export {
+	AD_GOAL_LABELS,
+	AD_GOALS,
+	type AdGoal,
+	type AdSettings,
+	adSettingsSchema,
 	BRAND_COLOR_ROLES,
 	type BrandColorRole,
 	COMMENT_REPLY_MODES,
@@ -26,6 +31,7 @@ export {
 	postingSettingsSchema,
 	type ReplySettings,
 	replySettingsSchema,
+	resolveAds,
 	resolvePosting,
 	resolveReplies,
 	type VideoBrief,

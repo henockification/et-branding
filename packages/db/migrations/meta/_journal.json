@@ -92,6 +92,13 @@
       "when": 1797513188296,
       "tag": "0012_social_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797955770677,
+      "tag": "0013_ads_insights",
+      "breakpoints": true
     }
   ]
 }

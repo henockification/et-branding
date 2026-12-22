@@ -15,7 +15,7 @@ import { organization } from "./organizations.ts";
 import { baseColumns } from "./shared.ts";
 
 /** Mirrors `MODULES` in `@et/core`; a new module needs a value here too. */
-export const moduleKey = pgEnum("module_key", ["content", "marketing"]);
+export const moduleKey = pgEnum("module_key", ["content", "marketing", "ads"]);
 
 /**
  * Which products a workspace subscribes to. One row per (workspace, module),

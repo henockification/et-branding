@@ -24,6 +24,14 @@ export const MODULES = {
 		icon: "clapperboard",
 		metered: true,
 	},
+	ads: {
+		key: "ads",
+		label: "Ads Insights",
+		description:
+			"See who your Facebook and Instagram ads reach, what each result costs, and where to spend next.",
+		icon: "chart-column",
+		metered: false,
+	},
 } as const;
 
 export type ModuleKey = keyof typeof MODULES;

@@ -1,4 +1,11 @@
 export {
+	type AdAdviceOutput,
+	type AdAdviceResult,
+	type AdMove,
+	type AdSegmentInput,
+	adviseAds,
+} from "./agents/ads-advisor.ts";
+export {
 	COMMENT_CATEGORIES,
 	type CommentCategory,
 	type CommentTriage,

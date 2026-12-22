@@ -38,6 +38,18 @@ export function ModuleLink({
 					{children}
 				</Link>
 			);
+		case "ads":
+			return (
+				<Link
+					to="/ads/$orgId"
+					params={{ orgId }}
+					className={className}
+					activeProps={activeProps}
+					onClick={onClick}
+				>
+					{children}
+				</Link>
+			);
 		case "marketing":
 			return (
 				<Link

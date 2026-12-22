@@ -2,6 +2,8 @@ import {
 	createStartHandler,
 	defaultStreamHandler,
 } from "@tanstack/react-start/server";
+import { adviseNextWorkspace } from "#/server/ads/advice";
+import { syncDueAdAccounts } from "#/server/ads/sync";
 import { fillPostImages } from "#/server/content-images";
 import { settleStalePostImages } from "#/server/marketing/pipeline";
 import { runWithExecutionContext } from "#/server/request-context";
@@ -84,9 +86,18 @@ export default {
 			ctx.waitUntil(postImages());
 		} else if (controller.cron === DAILY_CHECK_CRON) {
 			ctx.waitUntil(
-				runDailyChecks(at).catch((error) => {
-					console.error("cron: daily check failed", error);
-				}),
+				(async () => {
+					await runDailyChecks(at).catch((error) => {
+						console.error("cron: daily check failed", error);
+					});
+					// Ads Insights: a few ad accounts read, one weekly plan written.
+					await syncDueAdAccounts().catch((error) => {
+						console.error("cron: ads sync failed", error);
+					});
+					await adviseNextWorkspace().catch((error) => {
+						console.error("cron: ad advice failed", error);
+					});
+				})(),
 			);
 		} else if (
 			controller.cron === PUBLISH_CRON ||

@@ -1,13 +1,17 @@
 import type { ModuleKey } from "@et/core";
 import {
 	CalendarDays,
+	ChartColumn,
 	Clapperboard,
+	Compass,
 	Image,
 	type LucideIcon,
+	MapPin,
 	MessageCircle,
 	Mic,
 	PenLine,
 	Sparkles,
+	Users,
 	Video,
 	Wand2,
 } from "lucide-react";
@@ -80,6 +84,34 @@ export const MODULE_CATALOG: Record<
 				icon: Sparkles,
 				title: "Monthly credits",
 				body: "A credit allowance each month. Failed promos give their credits back.",
+			},
+		],
+	},
+	ads: {
+		icon: ChartColumn,
+		tagline:
+			"Know who your ads reach, and where the next dollar works hardest.",
+		navLabel: "Ads Insights",
+		features: [
+			{
+				icon: Users,
+				title: "Who saw your ads",
+				body: "Age, gender, countries and cities, with what each result cost.",
+			},
+			{
+				icon: MapPin,
+				title: "Where they worked",
+				body: "Facebook or Instagram, Feed, Reels or Stories, side by side.",
+			},
+			{
+				icon: Compass,
+				title: "Where to spend next",
+				body: "A weekly plan on Telegram: more here, less there, and who to aim at next.",
+			},
+			{
+				icon: Sparkles,
+				title: "Your goal, your numbers",
+				body: "Judged on what you want from ads: clicks, leads, messages or registrations.",
 			},
 		],
 	},

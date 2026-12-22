@@ -27,6 +27,20 @@ export const META_SCOPES = [
 	"instagram_manage_comments", // the same on Instagram
 ];
 
+/**
+ * Ads Insights reads ad results. Asked for only once the permission is added
+ * to the Meta app (`META_ADS=on`): asking for a scope the app doesn't have
+ * makes Facebook refuse the whole sign-in.
+ */
+export function metaAdsEnabled(): boolean {
+	return process.env.META_ADS === "on";
+}
+
+/** The scopes to ask for, including ads when it is switched on. */
+export function metaScopes(): string[] {
+	return metaAdsEnabled() ? [...META_SCOPES, "ads_read"] : META_SCOPES;
+}
+
 /** A Graph API refusal, with whether reconnecting is the fix. */
 export class MetaError extends Error {
 	constructor(
@@ -120,7 +134,7 @@ export function authorizeUrl(redirectUri: string, state: string): string {
 	// (which lists the permissions) instead of passing scopes.
 	const configId = process.env.META_LOGIN_CONFIG_ID;
 	if (configId) params.set("config_id", configId);
-	else params.set("scope", META_SCOPES.join(","));
+	else params.set("scope", metaScopes().join(","));
 	return `https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth?${params}`;
 }
 
@@ -410,4 +424,225 @@ export async function fetchText(
 	} catch {
 		return null;
 	}
+}
+
+// ——— Ads ———
+
+export type MetaAdAccount = {
+	/** `act_…` */
+	id: string;
+	name: string;
+	currency: string;
+	timezone: string | null;
+	/** 1 is active; anything else is disabled, closed or unsettled. */
+	active: boolean;
+};
+
+/** The ad accounts the person can see. Empty when ads aren't allowed. */
+export async function listAdAccounts(
+	userToken: string,
+): Promise<MetaAdAccount[]> {
+	const result = await graph<{
+		data: {
+			id: string;
+			name?: string;
+			currency?: string;
+			timezone_name?: string;
+			account_status?: number;
+		}[];
+	}>("/me/adaccounts", {
+		token: userToken,
+		params: {
+			fields: "id,name,currency,timezone_name,account_status",
+			limit: "100",
+		},
+	});
+	return result.data.map((account) => ({
+		id: account.id,
+		name: account.name || account.id,
+		currency: account.currency ?? "USD",
+		timezone: account.timezone_name ?? null,
+		active: account.account_status === 1,
+	}));
+}
+
+/** The slices insights are read in, and Meta's breakdown for each. */
+export const AD_BREAKDOWNS = {
+	total: null,
+	age_gender: "age,gender",
+	country: "country",
+	region: "region",
+	placement: "publisher_platform,platform_position",
+	device: "impression_device",
+} as const;
+export type AdBreakdownKey = keyof typeof AD_BREAKDOWNS;
+
+/** One campaign, one day, one slice. */
+export type AdInsightRow = {
+	breakdown: AdBreakdownKey;
+	key: string;
+	campaignId: string;
+	campaignName: string | null;
+	objective: string | null;
+	day: string;
+	impressions: number;
+	reach: number;
+	clicks: number;
+	spend: number;
+	actions: Record<string, number>;
+};
+
+type RawInsight = {
+	campaign_id?: string;
+	campaign_name?: string;
+	objective?: string;
+	date_start?: string;
+	impressions?: string;
+	reach?: string;
+	inline_link_clicks?: string;
+	spend?: string;
+	actions?: { action_type: string; value: string }[];
+	age?: string;
+	gender?: string;
+	country?: string;
+	region?: string;
+	publisher_platform?: string;
+	platform_position?: string;
+	impression_device?: string;
+};
+
+type InsightPage = { data?: RawInsight[]; paging?: { next?: string } };
+
+function sliceKey(breakdown: AdBreakdownKey, raw: RawInsight): string {
+	switch (breakdown) {
+		case "total":
+			return "";
+		case "age_gender":
+			return `${raw.age ?? "unknown"}|${raw.gender ?? "unknown"}`;
+		case "country":
+			return raw.country ?? "unknown";
+		case "region":
+			return raw.region ?? "unknown";
+		case "placement":
+			return `${raw.publisher_platform ?? "unknown"}|${raw.platform_position ?? "unknown"}`;
+		case "device":
+			return raw.impression_device ?? "unknown";
+	}
+}
+
+function toRow(
+	breakdown: AdBreakdownKey,
+	raw: RawInsight,
+): AdInsightRow | null {
+	if (!raw.campaign_id || !raw.date_start) return null;
+	const actions: Record<string, number> = {};
+	for (const action of raw.actions ?? []) {
+		const value = Number(action.value);
+		if (Number.isFinite(value)) actions[action.action_type] = value;
+	}
+	return {
+		breakdown,
+		key: sliceKey(breakdown, raw),
+		campaignId: raw.campaign_id,
+		campaignName: raw.campaign_name ?? null,
+		objective: raw.objective ?? null,
+		day: raw.date_start,
+		impressions: Number(raw.impressions ?? 0) || 0,
+		reach: Number(raw.reach ?? 0) || 0,
+		clicks: Number(raw.inline_link_clicks ?? 0) || 0,
+		spend: Number(raw.spend ?? 0) || 0,
+		actions,
+	};
+}
+
+/**
+ * Daily campaign results for an ad account, whole and in every slice.
+ *
+ * All slices go in one batch request, so an account costs one subrequest
+ * plus one per extra page (capped by `maxExtraPages`; a slice that needs
+ * more is cut short and says so).
+ */
+export async function fetchAdInsights(input: {
+	accountId: string;
+	userToken: string;
+	since: string;
+	until: string;
+	maxExtraPages?: number;
+}): Promise<{ rows: AdInsightRow[]; truncated: boolean }> {
+	const fields = [
+		"campaign_id",
+		"campaign_name",
+		"objective",
+		"impressions",
+		"reach",
+		"inline_link_clicks",
+		"spend",
+		"actions",
+	].join(",");
+	const keys = Object.keys(AD_BREAKDOWNS) as AdBreakdownKey[];
+	const batch = keys.map((breakdown) => {
+		const params = new URLSearchParams({
+			level: "campaign",
+			time_increment: "1",
+			time_range: JSON.stringify({ since: input.since, until: input.until }),
+			fields,
+			limit: "500",
+		});
+		const meta = AD_BREAKDOWNS[breakdown];
+		if (meta) params.set("breakdowns", meta);
+		return {
+			method: "GET",
+			relative_url: `${input.accountId}/insights?${params}`,
+		};
+	});
+
+	const answers = await graph<({ code: number; body: string } | null)[]>("/", {
+		token: input.userToken,
+		method: "POST",
+		params: { batch: JSON.stringify(batch), include_headers: "false" },
+	});
+
+	const rows: AdInsightRow[] = [];
+	const more: { breakdown: AdBreakdownKey; next: string }[] = [];
+	answers.forEach((answer, index) => {
+		const breakdown = keys[index];
+		if (!breakdown || !answer) return;
+		const body = JSON.parse(answer.body || "{}") as InsightPage &
+			GraphErrorBody;
+		if (answer.code !== 200 || body.error) {
+			const code = body.error?.code ?? 0;
+			throw new MetaError(
+				body.error?.message ?? `Meta answered ${answer.code}.`,
+				code === 190 ||
+					code === 102 ||
+					code === 10 ||
+					(code >= 200 && code < 300),
+			);
+		}
+		for (const raw of body.data ?? []) {
+			const row = toRow(breakdown, raw);
+			if (row) rows.push(row);
+		}
+		if (body.paging?.next) more.push({ breakdown, next: body.paging.next });
+	});
+
+	let budget = input.maxExtraPages ?? 4;
+	let truncated = false;
+	while (more.length > 0) {
+		const page = more.shift();
+		if (!page) break;
+		if (budget <= 0) {
+			truncated = true;
+			break;
+		}
+		budget--;
+		const response = await fetch(page.next);
+		const body = (await response.json().catch(() => ({}))) as InsightPage;
+		for (const raw of body.data ?? []) {
+			const row = toRow(page.breakdown, raw);
+			if (row) rows.push(row);
+		}
+		if (body.paging?.next) more.push({ ...page, next: body.paging.next });
+	}
+	return { rows, truncated };
 }

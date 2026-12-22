@@ -107,6 +107,44 @@ export function resolveReplies(
 	return { ...DEFAULT_REPLIES, ...(settings ?? {}) };
 }
 
+/**
+ * What a paid ad is for, so platforms and audiences are compared on what the
+ * brand actually wants from its money.
+ */
+export const AD_GOALS = [
+	"reach",
+	"clicks",
+	"leads",
+	"messages",
+	"registrations",
+] as const;
+export type AdGoal = (typeof AD_GOALS)[number];
+
+export const AD_GOAL_LABELS: Record<AdGoal, { label: string; unit: string }> = {
+	reach: { label: "Reach (views)", unit: "1,000 views" },
+	clicks: { label: "Link clicks", unit: "click" },
+	leads: { label: "Leads", unit: "lead" },
+	messages: { label: "Messages", unit: "conversation" },
+	registrations: { label: "Registrations", unit: "registration" },
+};
+
+export const adSettingsSchema = z.object({
+	goal: z.enum(AD_GOALS).optional(),
+	/** Roughly what the brand spends on ads a month, in the ad account's currency. */
+	monthlyBudget: z.number().int().min(0).max(100_000_000).optional(),
+});
+export type AdSettings = z.infer<typeof adSettingsSchema>;
+
+export function resolveAds(settings: AdSettings | null | undefined): {
+	goal: AdGoal;
+	monthlyBudget: number | null;
+} {
+	return {
+		goal: settings?.goal ?? "clicks",
+		monthlyBudget: settings?.monthlyBudget ?? null,
+	};
+}
+
 export const postingSettingsSchema = z.object({
 	channels: z.array(z.enum(POST_CHANNELS)).max(POST_CHANNELS.length).optional(),
 	/** Posts per week the planner aims for. */
@@ -123,6 +161,8 @@ export const postingSettingsSchema = z.object({
 	captions: z.enum(["adapted", "same"]).optional(),
 	/** Comment replies. Kept with posting: it is how the brand shows up. */
 	replies: replySettingsSchema.optional(),
+	/** Ads Insights: what the brand's ads are for. */
+	ads: adSettingsSchema.optional(),
 });
 export type PostingSettings = z.infer<typeof postingSettingsSchema>;
 
@@ -134,6 +174,7 @@ export const DEFAULT_POSTING: Required<PostingSettings> = {
 	autoImages: true,
 	captions: "adapted",
 	replies: DEFAULT_REPLIES,
+	ads: {},
 };
 
 /** Fills in what the brand has not set, and keeps the counts consistent. */

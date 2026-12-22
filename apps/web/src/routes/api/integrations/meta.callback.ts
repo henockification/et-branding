@@ -1,9 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { readAccess } from "#/server/access";
+import { afterMetaLogin } from "#/server/ads/accounts";
 import { saveMetaLogin } from "#/server/social/channels";
 import {
 	exchangeCode,
+	listAdAccounts,
 	listPages,
+	metaAdsEnabled,
 	metaRedirectUri,
 	whoAmI,
 } from "#/server/social/meta";
@@ -53,9 +56,16 @@ export const Route = createFileRoute("/api/integrations/meta/callback")({
 						code,
 						metaRedirectUri(),
 					);
-					const [user, pages] = await Promise.all([
+					const [user, pages, adAccounts] = await Promise.all([
 						whoAmI(token),
 						listPages(token),
+						// Ads are a bonus: a refusal here never stops the Page connecting.
+						metaAdsEnabled()
+							? listAdAccounts(token).catch((error) => {
+									console.warn("meta connect: ad accounts", error);
+									return [];
+								})
+							: [],
 					]);
 					const outcome = await saveMetaLogin({
 						orgId: state.orgId,
@@ -63,6 +73,15 @@ export const Route = createFileRoute("/api/integrations/meta/callback")({
 						token,
 						expiresAt,
 						pages,
+						adAccounts,
+					});
+					await afterMetaLogin({
+						orgId: state.orgId,
+						accounts: adAccounts,
+						userToken: token,
+						expiresAt,
+					}).catch((error) => {
+						console.error("meta connect: ad account", error);
 					});
 					return back(outcome);
 				} catch (error) {

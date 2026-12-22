@@ -11,6 +11,7 @@ import { cn } from "cn";
 import {
 	Brain,
 	Building2,
+	ChartColumn,
 	Check,
 	ChevronRight,
 	ChevronsUpDown,
@@ -125,7 +126,14 @@ function initials(text: string): string {
  * The five places in a workspace. Posts and Studio are paid modules; the
  * rest are always there. Settings gathers Channels, Team and Plan.
  */
-type Section = "home" | "posts" | "comments" | "studio" | "brand" | "settings";
+type Section =
+	| "home"
+	| "posts"
+	| "comments"
+	| "studio"
+	| "ads"
+	| "brand"
+	| "settings";
 
 const SECTION_NAV: {
 	key: Section;
@@ -142,6 +150,7 @@ const SECTION_NAV: {
 		module: "content",
 	},
 	{ key: "studio", label: "Studio", icon: Sparkles, module: "marketing" },
+	{ key: "ads", label: "Ads", icon: ChartColumn, module: "ads" },
 	{ key: "brand", label: "Brand", icon: Brain },
 ];
 
@@ -151,6 +160,7 @@ function useSection(): Section | null {
 	if (/^\/content\/[^/]+\/comments/.test(pathname)) return "comments";
 	if (pathname.startsWith("/content/")) return "posts";
 	if (pathname.startsWith("/marketing/")) return "studio";
+	if (pathname.startsWith("/ads/")) return "ads";
 	if (/^\/workspace\/[^/]+\/brand/.test(pathname)) return "brand";
 	if (/^\/workspace\/[^/]+\/(channels|team|modules)/.test(pathname)) {
 		return "settings";
@@ -211,6 +221,12 @@ function SectionLink({
 		case "studio":
 			return (
 				<Link to="/marketing/$orgId" params={params} className={className}>
+					{children}
+				</Link>
+			);
+		case "ads":
+			return (
+				<Link to="/ads/$orgId" params={params} className={className}>
 					{children}
 				</Link>
 			);
@@ -651,6 +667,7 @@ const SECTIONS: Record<string, string> = {
 	"/_authed/content/$orgId_/comments": "Comments",
 	"/_authed/content/$orgId_/new": "Posts",
 	"/_authed/marketing/$orgId/": "Studio",
+	"/_authed/ads/$orgId": "Ads",
 	"/_authed/marketing/$orgId/$productId": "Studio",
 };
 

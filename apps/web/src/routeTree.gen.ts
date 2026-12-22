@@ -21,6 +21,7 @@ import { Route as AuthedAdminRouteImport } from './routes/_authed/admin'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as DevHealthRouteImport } from './routes/dev/health'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as AuthedAdsOrgIdRouteImport } from './routes/_authed/ads.$orgId'
 import { Route as AuthedContentOrgIdRouteImport } from './routes/_authed/content.$orgId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiBrandAssetsRouteImport } from './routes/api/brand/assets'
@@ -108,6 +109,11 @@ const InviteTokenRoute = InviteTokenRouteImport.update({
   id: '/invite/$token',
   path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthedAdsOrgIdRoute = AuthedAdsOrgIdRouteImport.update({
+  id: '/ads/$orgId',
+  path: '/ads/$orgId',
+  getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedContentOrgIdRoute = AuthedContentOrgIdRouteImport.update({
   id: '/content/$orgId',
@@ -277,6 +283,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthedDashboardRoute
   '/dev/health': typeof DevHealthRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/ads/$orgId': typeof AuthedAdsOrgIdRoute
   '/content/$orgId': typeof AuthedContentOrgIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/assets': typeof ApiBrandAssetsRoute
@@ -318,6 +325,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthedDashboardRoute
   '/dev/health': typeof DevHealthRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/ads/$orgId': typeof AuthedAdsOrgIdRoute
   '/content/$orgId': typeof AuthedContentOrgIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/assets': typeof ApiBrandAssetsRoute
@@ -361,6 +369,7 @@ export interface FileRoutesById {
   '/_authed/dashboard': typeof AuthedDashboardRoute
   '/dev/health': typeof DevHealthRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/_authed/ads/$orgId': typeof AuthedAdsOrgIdRoute
   '/_authed/content/$orgId': typeof AuthedContentOrgIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/assets': typeof ApiBrandAssetsRoute
@@ -404,6 +413,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/dev/health'
     | '/invite/$token'
+    | '/ads/$orgId'
     | '/content/$orgId'
     | '/api/auth/$'
     | '/api/brand/assets'
@@ -445,6 +455,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/dev/health'
     | '/invite/$token'
+    | '/ads/$orgId'
     | '/content/$orgId'
     | '/api/auth/$'
     | '/api/brand/assets'
@@ -487,6 +498,7 @@ export interface FileRouteTypes {
     | '/_authed/dashboard'
     | '/dev/health'
     | '/invite/$token'
+    | '/_authed/ads/$orgId'
     | '/_authed/content/$orgId'
     | '/api/auth/$'
     | '/api/brand/assets'
@@ -633,6 +645,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/invite/$token'
       preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authed/ads/$orgId': {
+      id: '/_authed/ads/$orgId'
+      path: '/ads/$orgId'
+      fullPath: '/ads/$orgId'
+      preLoaderRoute: typeof AuthedAdsOrgIdRouteImport
+      parentRoute: typeof AuthedRoute
     }
     '/_authed/content/$orgId': {
       id: '/_authed/content/$orgId'
@@ -836,6 +855,7 @@ declare module '@tanstack/react-router' {
 interface AuthedRouteChildren {
   AuthedAdminRoute: typeof AuthedAdminRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
+  AuthedAdsOrgIdRoute: typeof AuthedAdsOrgIdRoute
   AuthedContentOrgIdRoute: typeof AuthedContentOrgIdRoute
   AuthedContentOrgIdCommentsRoute: typeof AuthedContentOrgIdCommentsRoute
   AuthedContentOrgIdNewRoute: typeof AuthedContentOrgIdNewRoute
@@ -851,6 +871,7 @@ interface AuthedRouteChildren {
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedAdminRoute: AuthedAdminRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
+  AuthedAdsOrgIdRoute: AuthedAdsOrgIdRoute,
   AuthedContentOrgIdRoute: AuthedContentOrgIdRoute,
   AuthedContentOrgIdCommentsRoute: AuthedContentOrgIdCommentsRoute,
   AuthedContentOrgIdNewRoute: AuthedContentOrgIdNewRoute,
