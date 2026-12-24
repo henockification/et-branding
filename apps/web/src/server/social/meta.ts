@@ -49,7 +49,7 @@ export function metaScopes(): string[] {
 	return [
 		...META_SCOPES,
 		...(metaAdsEnabled() ? ["ads_read"] : []),
-		...(metaBoostEnabled() ? ["ads_management", "pages_manage_ads"] : []),
+		...(metaBoostEnabled() ? ["ads_management"] : []),
 	];
 }
 
