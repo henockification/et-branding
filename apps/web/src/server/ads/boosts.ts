@@ -69,6 +69,7 @@ export function suggestAudience(input: {
 				: ["facebook"];
 	const base: BoostAudience & { from: "plan" | "default" } = {
 		countries: input.topCountries.slice(0, 3),
+		regions: [],
 		ageMin: 18,
 		ageMax: 65,
 		genders: "all",
@@ -114,8 +115,15 @@ export function suggestAudience(input: {
 			: p === "facebook" || input.instagramLinked,
 	);
 
+	const regions = picked
+		.filter((s) => s?.kind === "region")
+		.map((s) => s?.key ?? "")
+		.filter((key) => key && key !== "unknown")
+		.slice(0, 3);
+
 	return {
 		countries: countries.length > 0 ? countries : base.countries,
+		regions,
 		ageMin:
 			ages.length > 0 ? Math.max(18, Math.min(...ages.map((a) => a.min))) : 18,
 		ageMax:
@@ -216,7 +224,16 @@ export async function launchBoost(
 					.where(eq(adBoost.id, boost.id));
 			},
 		});
-		const { droppedInstagram, ...ids } = created;
+		const { droppedInstagram, droppedRegions, ...ids } = created;
+		// Not errors: the boost runs, just a little differently from planned.
+		const notes = [
+			droppedInstagram
+				? "Meta doesn't allow this post on Instagram, so it runs on Facebook only."
+				: "",
+			droppedRegions.length > 0
+				? `Meta couldn't find ${droppedRegions.join(", ")}, so it runs in the whole country there.`
+				: "",
+		].filter(Boolean);
 		await db
 			.update(adBoost)
 			.set({
@@ -224,10 +241,7 @@ export async function launchBoost(
 				status: "active",
 				startsAt,
 				platformStatus: "IN_PROCESS",
-				// Not an error: the boost runs, on Facebook only.
-				error: droppedInstagram
-					? "Meta doesn't allow this post on Instagram, so it runs on Facebook only."
-					: null,
+				error: notes.length > 0 ? notes.join(" ") : null,
 				updatedAt: new Date(),
 			})
 			.where(eq(adBoost.id, boost.id));
@@ -367,7 +381,7 @@ export async function notifyProposal(input: {
 			`“${escapeHtml(input.postText.slice(0, 200))}”`,
 			"",
 			`${input.dailyBudget.toLocaleString("en")} ${input.currency} a day for ${input.days} days, at most ${input.maxSpend.toLocaleString("en")} ${input.currency}.`,
-			`${who} ${input.audience.ageMin}–${input.audience.ageMax} in ${input.audience.countries.map((c) => sliceLabel("country", c)).join(", ")}.`,
+			`${who} ${input.audience.ageMin}–${input.audience.ageMax} in ${[...(input.audience.regions ?? []), ...input.audience.countries.map((c) => sliceLabel("country", c))].join(", ")}.`,
 			"",
 			`Launch or discard it: ${appOrigin()}/ads/${input.orgId}`,
 		].join("\n"),

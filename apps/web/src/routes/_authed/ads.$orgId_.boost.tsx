@@ -1,8 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
-import { ArrowLeft, Rocket, X } from "lucide-react";
-import { useState } from "react";
+import {
+	AlertTriangle,
+	ArrowLeft,
+	Lightbulb,
+	Rocket,
+	Sparkles,
+	X,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 import { EmptyState, Page, PageHeader, Panel } from "#/components/page";
 import { SocialLogo } from "#/components/social-logo";
 import { Button } from "#/components/ui/button";
@@ -17,7 +24,16 @@ import {
 	boostAudienceSchema,
 	boostMaxSpend,
 } from "#/lib/boost";
-import { createBoost, fetchBoostForm } from "#/server/ads/boost-web";
+import {
+	audienceNotes,
+	estimateResults,
+	type SmartTable,
+} from "#/lib/boost-smart";
+import {
+	createBoost,
+	fetchBoostForm,
+	suggestBoostAudience,
+} from "#/server/ads/boost-web";
 
 export const Route = createFileRoute("/_authed/ads/$orgId_/boost")({
 	component: Boost,
@@ -25,6 +41,25 @@ export const Route = createFileRoute("/_authed/ads/$orgId_/boost")({
 
 type Form = Awaited<ReturnType<typeof fetchBoostForm>>;
 type Post = Form["posts"][number];
+type Suggestion = Awaited<ReturnType<typeof suggestBoostAudience>>;
+
+/** A rounded count that doesn't pretend to precision. */
+function about(value: number): string {
+	if (value < 100) return Math.max(1, Math.round(value)).toLocaleString("en");
+	const digits = 10 ** (Math.floor(Math.log10(value)) - 1);
+	return (Math.round(value / digits) * digits).toLocaleString("en");
+}
+
+function resultWords(table: SmartTable, low: number, high: number): string {
+	if (table.unit === "1,000 views") {
+		return `about ${about(low * 1000)}–${about(high * 1000)} views`;
+	}
+	return `about ${about(low)}–${about(high)} likes, comments and shares`;
+}
+
+function costWords(table: SmartTable, cost: number): string {
+	return `${money(cost, table.currency)} per ${table.unit}`;
+}
 
 function money(value: number, currency: string): string {
 	try {
@@ -126,16 +161,51 @@ function BoostForm({
 	const [audience, setAudience] = useState<BoostAudience>(() =>
 		strip(form.suggested[form.posts[0]?.target ?? "facebook"]),
 	);
-	const [fromPlan, setFromPlan] = useState(
-		form.suggested[form.posts[0]?.target ?? "facebook"].from === "plan",
-	);
 	const [country, setCountry] = useState("");
+	const [area, setArea] = useState("");
+	// Once someone changes the audience, a late suggestion doesn't undo it.
+	const [edited, setEdited] = useState(false);
+	const edit = (change: (a: BoostAudience) => BoostAudience) => {
+		setEdited(true);
+		setAudience(change);
+	};
+
+	const smart = useQuery({
+		queryKey: [
+			"boost-audience",
+			orgId,
+			post?.contentItemId,
+			post?.target,
+			objective,
+		],
+		queryFn: () => {
+			if (!post) throw new Error("Pick a post.");
+			return suggestBoostAudience({
+				data: {
+					orgId,
+					contentItemId: post.contentItemId,
+					postTarget: post.target,
+					objective,
+				},
+			});
+		},
+		enabled: Boolean(post),
+		staleTime: Number.POSITIVE_INFINITY,
+		retry: false,
+	});
+	const suggestion: Suggestion | undefined = smart.data;
+	useEffect(() => {
+		if (suggestion && !edited) setAudience(suggestion.audience);
+	}, [suggestion, edited]);
 
 	const pickPost = (next: Post) => {
 		setPost(next);
-		const suggestion = form.suggested[next.target];
-		setAudience(strip(suggestion));
-		setFromPlan(suggestion.from === "plan");
+		setEdited(false);
+		setAudience(strip(form.suggested[next.target]));
+	};
+	const pickObjective = (next: BoostObjective) => {
+		setObjective(next);
+		setEdited(false);
 	};
 
 	const dailyBudget = Number(daily) || 0;
@@ -245,7 +315,7 @@ function BoostForm({
 								name="objective"
 								className="sr-only"
 								checked={objective === key}
-								onChange={() => setObjective(key)}
+								onChange={() => pickObjective(key)}
 							/>
 							<span className="font-medium">{BOOST_OBJECTIVES[key].label}</span>
 							<span className="type-caption text-muted-foreground">
@@ -258,13 +328,22 @@ function BoostForm({
 
 			<Panel
 				title="3. Who sees it"
-				description={
-					fromPlan
-						? "Filled in from your latest “where to spend next” plan. Change anything."
-						: "A starting point. Change anything."
-				}
+				description="Post Brain picks the people most likely to respond for the least money. Change anything."
 			>
 				<div className="space-y-brand-4">
+					<SmartWhy
+						pending={smart.isFetching}
+						failed={smart.isError}
+						suggestion={suggestion}
+						edited={edited}
+						onReset={() => {
+							if (suggestion) {
+								setAudience(suggestion.audience);
+								setEdited(false);
+							}
+						}}
+						onTest={() => setDays("3")}
+					/>
 					<div className="space-y-1.5">
 						<p className="text-sm font-medium">Countries</p>
 						<div className="flex flex-wrap items-center gap-2">
@@ -279,7 +358,7 @@ function BoostForm({
 										aria-label={`Remove ${sliceLabel("country", code)}`}
 										className="rounded-full p-0.5 hover:bg-muted"
 										onClick={() =>
-											setAudience((a) => ({
+											edit((a) => ({
 												...a,
 												countries: a.countries.filter((c) => c !== code),
 											}))
@@ -303,7 +382,7 @@ function BoostForm({
 										/^[A-Z]{2}$/.test(country) &&
 										!audience.countries.includes(country)
 									) {
-										setAudience((a) => ({
+										edit((a) => ({
 											...a,
 											countries: [...a.countries, country],
 										}));
@@ -312,6 +391,56 @@ function BoostForm({
 								}}
 							/>
 						</div>
+					</div>
+					<div className="space-y-1.5">
+						<p className="text-sm font-medium">Cities or areas (optional)</p>
+						<div className="flex flex-wrap items-center gap-2">
+							{audience.regions.map((name) => (
+								<span
+									key={name}
+									className="inline-flex items-center gap-1 rounded-full border bg-card py-0.5 pr-1 pl-2.5 text-sm"
+								>
+									{name}
+									<button
+										type="button"
+										aria-label={`Remove ${name}`}
+										className="rounded-full p-0.5 hover:bg-muted"
+										onClick={() =>
+											edit((a) => ({
+												...a,
+												regions: a.regions.filter((r) => r !== name),
+											}))
+										}
+									>
+										<X className="size-3.5" aria-hidden />
+									</button>
+								</span>
+							))}
+							{audience.regions.length < 3 ? (
+								<Input
+									aria-label="Add a city or area"
+									placeholder="Add: Addis Ababa…"
+									className="h-8 w-44"
+									maxLength={80}
+									value={area}
+									onChange={(e) => setArea(e.target.value)}
+									onKeyDown={(e) => {
+										if (e.key !== "Enter") return;
+										e.preventDefault();
+										const name = area.trim().replace(/\s+/g, " ");
+										if (name.length >= 2 && !audience.regions.includes(name)) {
+											edit((a) => ({ ...a, regions: [...a.regions, name] }));
+										}
+										setArea("");
+									}}
+								/>
+							) : null}
+						</div>
+						<p className="type-caption text-muted-foreground">
+							In a country with a city or area picked, the boost runs only
+							there. Meta checks each name when the boost launches; one it can't
+							find leaves the whole country in.
+						</p>
 					</div>
 					<div className="flex flex-wrap gap-brand-6">
 						<div className="space-y-1.5">
@@ -325,7 +454,7 @@ function BoostForm({
 									className="w-20"
 									value={audience.ageMin}
 									onChange={(e) =>
-										setAudience((a) => ({
+										edit((a) => ({
 											...a,
 											ageMin: Number(e.target.value),
 										}))
@@ -340,7 +469,7 @@ function BoostForm({
 									className="w-20"
 									value={audience.ageMax}
 									onChange={(e) =>
-										setAudience((a) => ({
+										edit((a) => ({
 											...a,
 											ageMax: Number(e.target.value),
 										}))
@@ -366,9 +495,7 @@ function BoostForm({
 											name="genders"
 											className="sr-only"
 											checked={audience.genders === g}
-											onChange={() =>
-												setAudience((a) => ({ ...a, genders: g }))
-											}
+											onChange={() => edit((a) => ({ ...a, genders: g }))}
 										/>
 										{g === "all"
 											? "Everyone"
@@ -400,7 +527,7 @@ function BoostForm({
 												disabled={!allowed}
 												checked={audience.platforms.includes(platform)}
 												onChange={() =>
-													setAudience((a) => ({
+													edit((a) => ({
 														...a,
 														platforms: toggle(a.platforms, platform),
 													}))
@@ -419,7 +546,7 @@ function BoostForm({
 							className="mt-1"
 							checked={audience.advantage}
 							onChange={(e) =>
-								setAudience((a) => ({ ...a, advantage: e.target.checked }))
+								edit((a) => ({ ...a, advantage: e.target.checked }))
 							}
 						/>
 						<span>
@@ -431,6 +558,9 @@ function BoostForm({
 							</span>
 						</span>
 					</label>
+					{suggestion ? (
+						<Notes audience={audience} table={suggestion.table} />
+					) : null}
 				</div>
 			</Panel>
 
@@ -470,6 +600,13 @@ function BoostForm({
 						as Meta approves the ad. It stops by itself after that. (Meta may
 						spend a little more on a busy day and less on others.)
 					</p>
+					{suggestion && max > 0 ? (
+						<EstimateLine
+							audience={audience}
+							table={suggestion.table}
+							max={max}
+						/>
+					) : null}
 					<p className="type-caption text-muted-foreground">
 						Boost limit this month: {money(left, currency)} left of{" "}
 						{money(cap, currency)}.
@@ -503,6 +640,158 @@ function BoostForm({
 				</span>
 			</div>
 		</form>
+	);
+}
+
+function SmartWhy({
+	pending,
+	failed,
+	suggestion,
+	edited,
+	onReset,
+	onTest,
+}: {
+	pending: boolean;
+	failed: boolean;
+	suggestion: Suggestion | undefined;
+	edited: boolean;
+	onReset: () => void;
+	onTest: () => void;
+}) {
+	if (pending && !suggestion) {
+		return (
+			<p className="flex items-center gap-2 rounded-lg bg-muted/60 p-brand-4 text-sm text-muted-foreground">
+				<Sparkles className="size-4 animate-pulse" aria-hidden />
+				Post Brain is choosing who should see this, from your past ad results,
+				your brand and the post…
+			</p>
+		);
+	}
+	if (failed || !suggestion) {
+		return (
+			<p className="rounded-lg bg-muted/60 p-brand-4 text-sm text-muted-foreground">
+				Couldn't work out a tailored audience just now, so this is your latest
+				plan's. Check it before launching.
+			</p>
+		);
+	}
+	const source =
+		suggestion.basis === "results"
+			? "From your past ad results"
+			: suggestion.basis === "both"
+				? "From your past ad results, your brand and this post"
+				: suggestion.basis === "brand"
+					? "From your brand profile and this post"
+					: suggestion.basis === "plan"
+						? "From your latest plan"
+						: "A broad starting point";
+	return (
+		<div className="space-y-2 rounded-lg border border-brand/30 bg-brand/5 p-brand-4 text-sm">
+			<p className="flex items-center gap-2 font-medium">
+				<Sparkles className="size-4 text-brand" aria-hidden />
+				Why this audience
+				<span className="type-caption font-normal text-muted-foreground">
+					· {source}
+				</span>
+			</p>
+			{suggestion.why ? <p>{suggestion.why}</p> : null}
+			{suggestion.evidence.length > 0 ? (
+				<ul className="space-y-0.5">
+					{suggestion.evidence.map((item) => (
+						<li key={item.label} className="flex flex-wrap gap-x-2">
+							<span className="font-medium">{item.label}</span>
+							<span className="text-muted-foreground">
+								{item.costPerResult === null
+									? "no results yet"
+									: costWords(suggestion.table, item.costPerResult)}
+								{item.vsAverage !== null
+									? item.vsAverage < 0.95
+										? ` · ${Math.round((1 - item.vsAverage) * 100)}% cheaper than your average`
+										: item.vsAverage > 1.05
+											? ` · ${item.vsAverage.toFixed(1)}× your average`
+											: " · about your average"
+									: ""}
+							</span>
+						</li>
+					))}
+				</ul>
+			) : null}
+			{suggestion.thin ? (
+				<p className="flex flex-wrap items-center gap-2 text-muted-foreground">
+					<Lightbulb className="size-4" aria-hidden />
+					There aren't many past ad results to go on yet, so Meta is left free
+					to look further. A short test teaches Post Brain who responds.
+					<Button type="button" size="sm" variant="outline" onClick={onTest}>
+						Use a 3-day test
+					</Button>
+				</p>
+			) : null}
+			{edited ? (
+				<Button type="button" size="sm" variant="ghost" onClick={onReset}>
+					Go back to Post Brain's pick
+				</Button>
+			) : null}
+		</div>
+	);
+}
+
+function Notes({
+	audience,
+	table,
+}: {
+	audience: BoostAudience;
+	table: SmartTable;
+}) {
+	const parsed = boostAudienceSchema.safeParse(audience);
+	if (!parsed.success) return null;
+	const notes = audienceNotes(parsed.data, table);
+	if (notes.length === 0) return null;
+	return (
+		<ul className="space-y-1 text-sm" aria-live="polite">
+			{notes.map((note) => (
+				<li
+					key={note.text}
+					className={cn(
+						"flex items-start gap-2",
+						note.tone === "warning" ? "text-needs" : "",
+					)}
+				>
+					{note.tone === "warning" ? (
+						<AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+					) : (
+						<Lightbulb className="mt-0.5 size-4 shrink-0" aria-hidden />
+					)}
+					{note.text}
+				</li>
+			))}
+		</ul>
+	);
+}
+
+function EstimateLine({
+	audience,
+	table,
+	max,
+}: {
+	audience: BoostAudience;
+	table: SmartTable;
+	max: number;
+}) {
+	const estimate = estimateResults(audience, table, max);
+	if (!estimate.ok) {
+		return estimate.reason ? (
+			<p className="type-caption text-muted-foreground">{estimate.reason}</p>
+		) : null;
+	}
+	return (
+		<p>
+			At what people like these cost before (
+			{costWords(table, estimate.costPerResult)}), that's{" "}
+			<span className="font-bold">
+				{resultWords(table, estimate.low, estimate.high)}
+			</span>
+			. A guide, not a promise.
+		</p>
 	);
 }
 

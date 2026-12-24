@@ -6,6 +6,11 @@ export {
 	adviseAds,
 } from "./agents/ads-advisor.ts";
 export {
+	type BoostAudiencePick,
+	type BoostAudienceResult,
+	chooseBoostAudience,
+} from "./agents/boost-audience.ts";
+export {
 	COMMENT_CATEGORIES,
 	type CommentCategory,
 	type CommentTriage,

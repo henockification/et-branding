@@ -16,9 +16,17 @@ const between = (column: typeof adInsight.day, from: string, to: string) =>
 const num = (key: string) =>
 	sql`coalesce((${adInsight.actions}->>${key})::float8, 0)`;
 
+/**
+ * What results are counted as: a workspace's ad goal, or "engagement" for a
+ * boost that asks for likes, comments and shares.
+ */
+export type ReportGoal = AdGoal | "engagement";
+
 /** How many results one row holds, for a goal. */
-function resultsExpr(goal: AdGoal): SQL {
+function resultsExpr(goal: ReportGoal): SQL {
 	switch (goal) {
+		case "engagement":
+			return num("post_engagement");
 		case "reach":
 			// Per thousand impressions: "cost per result" reads as CPM.
 			return sql`${adInsight.impressions}::float8 / 1000`;
@@ -50,10 +58,10 @@ export type Segment = Totals & {
 	enoughData: boolean;
 };
 
-export type AdsReport = {
+export type AdsReport<G extends ReportGoal = AdGoal> = {
 	since: string;
 	until: string;
-	goal: AdGoal;
+	goal: G;
 	current: Totals;
 	previous: Totals;
 	audience: Segment[];
@@ -90,11 +98,11 @@ function isoDay(date: Date): string {
 	return date.toISOString().slice(0, 10);
 }
 
-export async function buildAdsReport(input: {
+export async function buildAdsReport<G extends ReportGoal>(input: {
 	orgId: string;
-	goal: AdGoal;
+	goal: G;
 	days: number;
-}): Promise<AdsReport> {
+}): Promise<AdsReport<G>> {
 	const db = getDb();
 	const until = new Date();
 	const since = new Date(until.getTime() - (input.days - 1) * 86_400_000);

@@ -11,6 +11,12 @@ export const boostAudienceSchema = z
 			.array(z.string().regex(/^[A-Z]{2}$/))
 			.min(1, "Pick at least one country.")
 			.max(25),
+		/**
+		 * Cities or regions inside those countries, by name (e.g. "Addis
+		 * Ababa"), looked up on Meta at launch. In a country with areas, the
+		 * boost runs only in them.
+		 */
+		regions: z.array(z.string().min(1).max(80)).max(3),
 		ageMin: z.number().int().min(18).max(65),
 		ageMax: z.number().int().min(18).max(65),
 		genders: z.enum(["all", "female", "male"]),

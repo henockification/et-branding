@@ -684,6 +684,8 @@ export function toMinorUnits(amount: number, currency: string): string {
 
 export type BoostTargeting = {
 	countries: string[];
+	/** Area names inside those countries; looked up on Meta when launching. */
+	regions?: string[];
 	ageMin: number;
 	ageMax: number;
 	genders: "all" | "female" | "male";
@@ -698,9 +700,20 @@ export type BoostTargeting = {
  */
 export function targetingSpec(
 	audience: BoostTargeting,
+	regions: readonly MetaRegion[] = [],
 ): Record<string, unknown> {
+	// Meta refuses a country and an area inside it together: a country with
+	// areas picked is covered by those areas alone.
+	const narrowed = new Set(regions.map((r) => r.country));
+	const countries = audience.countries.filter((c) => !narrowed.has(c));
+	const geo: Record<string, unknown> = {};
+	if (countries.length > 0) geo.countries = countries;
+	const of = (type: MetaRegion["type"]) =>
+		regions.filter((r) => r.type === type).map((r) => ({ key: r.key }));
+	if (of("region").length > 0) geo.regions = of("region");
+	if (of("city").length > 0) geo.cities = of("city");
 	const spec: Record<string, unknown> = {
-		geo_locations: { countries: audience.countries },
+		geo_locations: geo,
 		publisher_platforms: audience.platforms,
 		targeting_automation: { advantage_audience: audience.advantage ? 1 : 0 },
 	};
@@ -714,6 +727,68 @@ export function targetingSpec(
 		spec.age_max = audience.ageMax;
 	}
 	return spec;
+}
+
+export type MetaRegion = {
+	key: string;
+	name: string;
+	country: string;
+	type: "region" | "city";
+};
+
+/**
+ * Meta's ids for area names (regions or cities) (ad results name areas, targeting needs ids).
+ * An area counts only if its name matches and it lies in one of the
+ * audience's countries; anything else is left out and reported, so a boost
+ * never runs somewhere nobody picked.
+ */
+export async function resolveMetaRegions(
+	names: readonly string[],
+	countries: readonly string[],
+	token: string,
+): Promise<{ regions: MetaRegion[]; dropped: string[] }> {
+	const regions: MetaRegion[] = [];
+	const dropped: string[] = [];
+	for (const name of names.slice(0, 3)) {
+		const found = await graph<{
+			data?: {
+				key?: string;
+				name?: string;
+				type?: string;
+				country_code?: string;
+			}[];
+		}>("/search", {
+			token,
+			params: {
+				type: "adgeolocation",
+				location_types: JSON.stringify(["region", "city"]),
+				q: name,
+				limit: "10",
+			},
+		}).catch(() => null);
+		const wanted = name.trim().toLowerCase();
+		// A region beats a city of the same name (Addis Ababa is both).
+		const rows = [...(found?.data ?? [])].sort(
+			(a, b) => Number(b.type === "region") - Number(a.type === "region"),
+		);
+		const match = rows.find(
+			(row) =>
+				row.key &&
+				(row.type === "region" || row.type === "city") &&
+				row.name?.trim().toLowerCase() === wanted &&
+				row.country_code &&
+				countries.includes(row.country_code.toUpperCase()),
+		);
+		if (match?.key && match.country_code) {
+			regions.push({
+				key: match.key,
+				name,
+				country: match.country_code.toUpperCase(),
+				type: match.type === "city" ? "city" : "region",
+			});
+		} else dropped.push(name);
+	}
+	return { regions, dropped };
 }
 
 /**
@@ -785,7 +860,9 @@ export async function createMetaBoost(input: {
 	endsAt: Date;
 	audience: BoostTargeting;
 	onCreated?: (ids: BoostIds) => Promise<void>;
-}): Promise<Required<BoostIds> & { droppedInstagram: boolean }> {
+}): Promise<
+	Required<BoostIds> & { droppedInstagram: boolean; droppedRegions: string[] }
+> {
 	const token = input.userToken;
 	const act = input.accountId;
 	const ids: BoostIds = {};
@@ -832,6 +909,14 @@ export async function createMetaBoost(input: {
 			}
 		}
 
+		// Looked up before anything is created, so a miss costs nothing. An
+		// area that isn't found leaves its whole country in.
+		const areas = await resolveMetaRegions(
+			audience.regions ?? [],
+			audience.countries,
+			token,
+		);
+
 		const campaign = await graph<{ id: string }>(`/${act}/campaigns`, {
 			token,
 			method: "POST",
@@ -860,7 +945,7 @@ export async function createMetaBoost(input: {
 				bid_strategy: "LOWEST_COST_WITHOUT_CAP",
 				start_time: input.startsAt.toISOString(),
 				end_time: input.endsAt.toISOString(),
-				targeting: JSON.stringify(targetingSpec(audience)),
+				targeting: JSON.stringify(targetingSpec(audience, areas.regions)),
 				...(input.objective === "reach"
 					? {
 							optimization_goal: "REACH",
@@ -904,6 +989,7 @@ export async function createMetaBoost(input: {
 			creativeId: made.id,
 			adId: ad.id,
 			droppedInstagram,
+			droppedRegions: areas.dropped,
 		};
 	} catch (error) {
 		if (ids.campaignId) {

@@ -33,6 +33,7 @@ import {
 	setBoostRunning,
 	suggestAudience,
 } from "#/server/ads/boosts";
+import { smartAudience } from "#/server/ads/smart-audience";
 import { loadBrandKit } from "#/server/brand-kit-store";
 import { fail } from "#/server/errors";
 import { requireModule } from "#/server/modules";
@@ -133,6 +134,25 @@ export const fetchBoostForm = createServerFn({ method: "GET" })
 				instagram: suggest("instagram"),
 			},
 		};
+	});
+
+/**
+ * Smart audience: who this post should go to for this goal, why, and the
+ * past costs the form re-checks edits against.
+ */
+export const suggestBoostAudience = createServerFn({ method: "GET" })
+	.validator(
+		orgSchema.extend({
+			contentItemId: z.string().uuid(),
+			postTarget: z.enum(["facebook", "instagram"]),
+			objective: z.enum(["reach", "engagement"]),
+		}),
+	)
+	.handler(async ({ data }) => {
+		await requireModule(data.orgId, "ads", "edit");
+		const suggestion = await smartAudience(data);
+		if (!suggestion) fail("That post or the ad account is missing.", 404);
+		return suggestion;
 	});
 
 /**
