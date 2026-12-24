@@ -42,6 +42,8 @@ const DAYS = 30;
 /** A segment as it was when the advice was written, for showing next to it. */
 export type AdviceSegment = {
 	kind: AdSliceKind;
+	/** Meta's key, e.g. `25-34|female`, `ET`; turns advice into a boost audience. */
+	key?: string;
 	label: string;
 	spend: number;
 	results: number;
@@ -93,6 +95,7 @@ function segmentsFor(
 					share: s.share,
 					snapshot: {
 						kind,
+						key: s.key,
 						label,
 						spend: s.spend,
 						results: s.results,

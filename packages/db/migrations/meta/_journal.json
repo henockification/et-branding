@@ -99,6 +99,13 @@
       "when": 1797955770677,
       "tag": "0013_ads_insights",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798099187962,
+      "tag": "0014_ad_boosts",
+      "breakpoints": true
     }
   ]
 }

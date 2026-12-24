@@ -1,13 +1,16 @@
 import { AD_GOAL_LABELS, AD_GOALS, type AdGoal } from "@et/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import {
 	ArrowDown,
 	ArrowUp,
 	ChartColumn,
 	Compass,
+	Pause,
+	Play,
 	RefreshCw,
+	Rocket,
 	Sparkles,
 } from "lucide-react";
 import { useState } from "react";
@@ -23,11 +26,18 @@ import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { type AdSliceKind, sliceLabel } from "#/lib/ad-labels";
 import {
+	discardBoost,
+	fetchBoosts,
+	launchProposedBoost,
+	pauseBoost,
+} from "#/server/ads/boost-web";
+import {
 	askForAdvice,
 	chooseAdAccount,
 	fetchAds,
 	refreshAds,
 	saveAdSettings,
+	saveBoostCap,
 } from "#/server/ads/web";
 
 export const Route = createFileRoute("/_authed/ads/$orgId")({
@@ -139,6 +149,7 @@ function Body({ orgId, data }: { orgId: string; data: Data }) {
 		<div className="space-y-brand-6">
 			<AccountLine account={account} />
 			<GoalPanel orgId={orgId} data={data} />
+			<BoostsPanel orgId={orgId} data={data} />
 			{!report || report.current.spend <= 0 ? (
 				<EmptyState icon={ChartColumn} title="No ad spend in the last 30 days">
 					{account.syncedAt
@@ -830,5 +841,281 @@ function SegmentChips({ advice, ids }: { advice: Advice; ids: string[] }) {
 				</li>
 			))}
 		</ul>
+	);
+}
+
+const BOOST_STATUS: Record<string, { label: string; className: string }> = {
+	proposed: {
+		label: "Waiting for the owner",
+		className: "bg-needs-wash text-needs",
+	},
+	launching: { label: "Launching", className: "bg-brand-wash text-brand" },
+	active: { label: "Running", className: "bg-posted-wash text-posted" },
+	paused: { label: "Paused", className: "bg-muted text-muted-foreground" },
+	finished: { label: "Finished", className: "bg-muted text-muted-foreground" },
+	failed: {
+		label: "Didn't launch",
+		className: "bg-destructive/10 text-destructive",
+	},
+};
+
+/** Meta's delivery states, in words. */
+function platformNote(status: string | null): string | null {
+	switch (status) {
+		case "IN_PROCESS":
+		case "PENDING_REVIEW":
+			return "In Meta's ad review";
+		case "DISAPPROVED":
+			return "Meta rejected the ad";
+		case "WITH_ISSUES":
+			return "Meta reports a problem";
+		case "PENDING_BILLING_INFO":
+			return "Add a payment method in Meta";
+		case "CAMPAIGN_PAUSED":
+		case "ADSET_PAUSED":
+		case "PAUSED":
+			return null;
+		default:
+			return null;
+	}
+}
+
+function BoostsPanel({ orgId, data }: { orgId: string; data: Data }) {
+	const queryClient = useQueryClient();
+	const boosts = useQuery({
+		queryKey: ["boosts", orgId],
+		queryFn: () => fetchBoosts({ data: { orgId } }),
+	});
+	const refetch = () => {
+		queryClient.invalidateQueries({ queryKey: ["boosts", orgId] });
+		queryClient.invalidateQueries({ queryKey: ["ads", orgId] });
+	};
+	const act = useMutation({
+		mutationFn: async (input: {
+			boostId: string;
+			action: "launch" | "discard" | "pause" | "resume";
+		}): Promise<unknown> => {
+			const ids = { orgId, boostId: input.boostId };
+			switch (input.action) {
+				case "launch":
+					return launchProposedBoost({ data: ids });
+				case "discard":
+					return discardBoost({ data: ids });
+				case "pause":
+					return pauseBoost({ data: { ...ids, running: false } });
+				case "resume":
+					return pauseBoost({ data: { ...ids, running: true } });
+			}
+		},
+		onSettled: refetch,
+	});
+	const list = boosts.data?.boosts ?? [];
+	const currency = data.account?.currency ?? "USD";
+
+	return (
+		<Panel
+			title="Boosts"
+			description="Posts promoted from Post Brain, paid from your own ad account. Spend updates daily."
+			actions={
+				data.canEdit ? (
+					<Button asChild size="sm">
+						<Link to="/ads/$orgId/boost" params={{ orgId }}>
+							<Rocket aria-hidden /> Boost a post
+						</Link>
+					</Button>
+				) : null
+			}
+		>
+			<div className="space-y-brand-4">
+				<BoostCap orgId={orgId} data={data} />
+				{list.length === 0 ? (
+					<p className="type-caption text-muted-foreground">No boosts yet.</p>
+				) : (
+					<ul className="space-y-2">
+						{list.map((boost) => {
+							const style = BOOST_STATUS[boost.status] ?? BOOST_STATUS.finished;
+							const note =
+								boost.status === "active"
+									? platformNote(boost.platformStatus)
+									: null;
+							const busy = act.isPending && act.variables?.boostId === boost.id;
+							return (
+								<li key={boost.id} className="space-y-2 rounded-lg border p-3">
+									<div className="flex flex-wrap items-center gap-2">
+										<span
+											className={cn(
+												"rounded-full px-2.5 py-0.5 text-xs font-bold",
+												style?.className,
+											)}
+										>
+											{style?.label}
+										</span>
+										{note ? (
+											<span className="type-caption text-muted-foreground">
+												{note}
+											</span>
+										) : null}
+										<span className="ml-auto type-caption text-muted-foreground">
+											{boost.postTarget === "instagram"
+												? "Instagram post"
+												: "Facebook post"}{" "}
+											·{" "}
+											{new Date(boost.startsAt).toLocaleDateString(undefined, {
+												day: "numeric",
+												month: "short",
+											})}
+											–
+											{new Date(boost.endsAt).toLocaleDateString(undefined, {
+												day: "numeric",
+												month: "short",
+											})}
+										</span>
+									</div>
+									<p className="line-clamp-2 text-sm">{boost.text}</p>
+									<p className="type-caption text-muted-foreground tabular-nums">
+										{formatMoney(boost.dailyBudget, boost.currency)} a day · at
+										most {formatMoney(boost.maxSpend, boost.currency)}
+										{boost.spent > 0
+											? ` · spent ${formatMoney(boost.spent, boost.currency)} · ${count(boost.impressions)} views · ${count(boost.clicks)} clicks`
+											: ""}
+									</p>
+									{boost.error && boost.status !== "finished" ? (
+										<p className="type-caption text-destructive">
+											{boost.error}
+										</p>
+									) : null}
+									<div className="flex flex-wrap gap-2">
+										{(boost.status === "proposed" ||
+											boost.status === "failed") &&
+										boosts.data?.canLaunch ? (
+											<>
+												<Button
+													size="sm"
+													disabled={busy}
+													onClick={() =>
+														act.mutate({ boostId: boost.id, action: "launch" })
+													}
+												>
+													<Rocket aria-hidden />
+													{boost.status === "failed" ? "Try again" : "Launch"}
+												</Button>
+												<Button
+													size="sm"
+													variant="ghost"
+													disabled={busy}
+													onClick={() =>
+														act.mutate({ boostId: boost.id, action: "discard" })
+													}
+												>
+													Discard
+												</Button>
+											</>
+										) : null}
+										{boost.status === "active" && boosts.data?.canEdit ? (
+											<Button
+												size="sm"
+												variant="outline"
+												disabled={busy}
+												onClick={() =>
+													act.mutate({ boostId: boost.id, action: "pause" })
+												}
+											>
+												<Pause aria-hidden /> Pause
+											</Button>
+										) : null}
+										{boost.status === "paused" && boosts.data?.canLaunch ? (
+											<Button
+												size="sm"
+												variant="outline"
+												disabled={busy}
+												onClick={() =>
+													act.mutate({ boostId: boost.id, action: "resume" })
+												}
+											>
+												<Play aria-hidden /> Resume
+											</Button>
+										) : null}
+									</div>
+								</li>
+							);
+						})}
+					</ul>
+				)}
+				{act.error ? (
+					<p className="type-caption text-destructive" role="alert">
+						{act.error.message}
+					</p>
+				) : null}
+				<p className="type-caption text-muted-foreground">
+					Amounts are in {currency}. Meta bills the payment method on your ad
+					account.
+				</p>
+			</div>
+		</Panel>
+	);
+}
+
+/** The owner's monthly limit on boosting. */
+function BoostCap({ orgId, data }: { orgId: string; data: Data }) {
+	const refetch = useRefetch(orgId);
+	const current = data.settings.boostCap;
+	const [value, setValue] = useState(current ? String(current) : "");
+	const save = useMutation({
+		mutationFn: () =>
+			saveBoostCap({
+				data: {
+					orgId,
+					boostCap: value ? Math.round(Number(value)) || null : null,
+				},
+			}),
+		onSuccess: refetch,
+	});
+	const currency = data.account?.currency ?? "";
+	if (!data.canManage) {
+		return (
+			<p className="type-caption text-muted-foreground">
+				Boost limit:{" "}
+				{current
+					? `${formatMoney(current, currency, 0)} a month, set by the owner.`
+					: "not set yet. The owner sets it before anything can be boosted."}
+			</p>
+		);
+	}
+	return (
+		<form
+			className="flex flex-wrap items-end gap-3"
+			onSubmit={(event) => {
+				event.preventDefault();
+				save.mutate();
+			}}
+		>
+			<div className="space-y-1.5">
+				<label htmlFor="boost-cap" className="block text-sm font-medium">
+					Boost limit per month ({currency})
+				</label>
+				<Input
+					id="boost-cap"
+					inputMode="numeric"
+					className="w-40"
+					placeholder="Not set"
+					value={value}
+					onChange={(event) =>
+						setValue(event.target.value.replace(/[^\d]/g, ""))
+					}
+				/>
+			</div>
+			<Button
+				type="submit"
+				variant="outline"
+				disabled={save.isPending || value === (current ? String(current) : "")}
+			>
+				{save.isPending ? "Saving…" : "Save limit"}
+			</Button>
+			<SaveStatus success={save.isSuccess} error={save.error} />
+			<p className="w-full type-caption text-muted-foreground">
+				Boosts launched in a month never add up to more than this. Leave empty
+				to switch boosting off.
+			</p>
+		</form>
 	);
 }

@@ -43,6 +43,9 @@
     // Ads Insights asks Facebook for `ads_read`. Turn "on" only after the
     // permission is added to the Meta app, or every Facebook sign-in fails.
     "META_ADS": "on",
+    // Boosting posts from Post Brain asks for `ads_management`. Turn "on" only
+    // after that permission is added to the Meta app.
+    "META_BOOST": "off",
     "POSTING_PILOT_ORGS": "a41bbdf2-96cf-4b59-893a-60ae736ccc9d,95b86bc0-4547-4a7a-8c27-972c94ebfe22"
   }
 }

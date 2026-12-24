@@ -11,8 +11,9 @@ import {
 	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
+import { contentItem } from "./content.ts";
 import { integration } from "./integrations.ts";
-import { organization } from "./organizations.ts";
+import { organization, orgMember } from "./organizations.ts";
 import { baseColumns } from "./shared.ts";
 
 /** Where an ad ran. Meta first; TikTok and LinkedIn when their APIs approve. */
@@ -105,3 +106,81 @@ export const adAdvice = pgTable(
 );
 
 export type AdAdvice = typeof adAdvice.$inferSelect;
+
+/** What a boost asks Meta to get more of. */
+export const boostObjective = pgEnum("boost_objective", [
+	"reach",
+	"engagement",
+]);
+
+/**
+ * - `proposed`: prepared by an approver, waiting for the owner to launch.
+ * - `launching`: being created on the platform.
+ * - `active`: running (or in the platform's ad review).
+ * - `paused`: stopped by a person; can be resumed until its end date.
+ * - `finished`: past its end date.
+ * - `failed`: the platform refused; `error` says why.
+ * - `discarded`: a proposal the owner turned down.
+ */
+export const boostStatus = pgEnum("boost_status", [
+	"proposed",
+	"launching",
+	"active",
+	"paused",
+	"finished",
+	"failed",
+	"discarded",
+]);
+
+/**
+ * A published post promoted with money from the workspace's own ad account.
+ * Post Brain never holds or charges money: the platform bills the card on
+ * the client's ad account. Every boost has an end date and counts against
+ * the workspace's monthly boost cap.
+ */
+export const adBoost = pgTable(
+	"ad_boosts",
+	{
+		...baseColumns,
+		orgId: uuid("org_id")
+			.notNull()
+			.references(() => organization.id, { onDelete: "cascade" }),
+		platform: adPlatform("platform").notNull(),
+		accountId: text("account_id").notNull(),
+		contentItemId: uuid("content_item_id").references(() => contentItem.id, {
+			onDelete: "set null",
+		}),
+		/** Which copy of the post is promoted: `facebook` or `instagram`. */
+		postTarget: text("post_target").notNull(),
+		/** The platform's id for that post. */
+		postExternalId: text("post_external_id").notNull(),
+		objective: boostObjective("objective").notNull(),
+		/** In the ad account's currency, major units (e.g. 500 = 500 ETB). */
+		dailyBudget: doublePrecision("daily_budget").notNull(),
+		currency: text("currency").notNull(),
+		startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+		endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+		/** dailyBudget × days: the most it can cost, counted against the cap. */
+		maxSpend: doublePrecision("max_spend").notNull(),
+		/** Ages, genders, countries, platforms, Advantage+ on or off. */
+		audience: jsonb("audience").$type<Record<string, unknown>>().notNull(),
+		status: boostStatus("status").notNull().default("proposed"),
+		/** Meta's own delivery status, e.g. ACTIVE, IN_PROCESS, DISAPPROVED. */
+		platformStatus: text("platform_status"),
+		campaignId: text("campaign_id"),
+		adSetId: text("ad_set_id"),
+		creativeId: text("creative_id"),
+		adId: text("ad_id"),
+		error: text("error"),
+		proposedBy: uuid("proposed_by").references(() => orgMember.id, {
+			onDelete: "set null",
+		}),
+		launchedBy: uuid("launched_by").references(() => orgMember.id, {
+			onDelete: "set null",
+		}),
+		launchedAt: timestamp("launched_at", { withTimezone: true }),
+	},
+	(t) => [index("ad_boosts_org_created_idx").on(t.orgId, t.createdAt)],
+);
+
+export type AdBoost = typeof adBoost.$inferSelect;

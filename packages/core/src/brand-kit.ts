@@ -132,16 +132,23 @@ export const adSettingsSchema = z.object({
 	goal: z.enum(AD_GOALS).optional(),
 	/** Roughly what the brand spends on ads a month, in the ad account's currency. */
 	monthlyBudget: z.number().int().min(0).max(100_000_000).optional(),
+	/**
+	 * The most boosts launched from Post Brain may add up to in a calendar
+	 * month, in the ad account's currency. Unset: boosting is off.
+	 */
+	boostCap: z.number().int().min(0).max(100_000_000).optional(),
 });
 export type AdSettings = z.infer<typeof adSettingsSchema>;
 
 export function resolveAds(settings: AdSettings | null | undefined): {
 	goal: AdGoal;
 	monthlyBudget: number | null;
+	boostCap: number | null;
 } {
 	return {
 		goal: settings?.goal ?? "clicks",
 		monthlyBudget: settings?.monthlyBudget ?? null,
+		boostCap: settings?.boostCap ?? null,
 	};
 }
 

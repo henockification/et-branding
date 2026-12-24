@@ -36,9 +36,21 @@ export function metaAdsEnabled(): boolean {
 	return process.env.META_ADS === "on";
 }
 
-/** The scopes to ask for, including ads when it is switched on. */
+/**
+ * Boosting posts creates ads, which needs `ads_management`. Separate switch
+ * (`META_BOOST=on`), for the same reason as `META_ADS`.
+ */
+export function metaBoostEnabled(): boolean {
+	return metaAdsEnabled() && process.env.META_BOOST === "on";
+}
+
+/** The scopes to ask for, including ads when they are switched on. */
 export function metaScopes(): string[] {
-	return metaAdsEnabled() ? [...META_SCOPES, "ads_read"] : META_SCOPES;
+	return [
+		...META_SCOPES,
+		...(metaAdsEnabled() ? ["ads_read"] : []),
+		...(metaBoostEnabled() ? ["ads_management", "pages_manage_ads"] : []),
+	];
 }
 
 /** A Graph API refusal, with whether reconnecting is the fix. */
@@ -645,4 +657,295 @@ export async function fetchAdInsights(input: {
 		if (body.paging?.next) more.push({ ...page, next: body.paging.next });
 	}
 	return { rows, truncated };
+}
+
+// ——— Boosting ———
+
+/** Currencies Meta counts in whole units; every other is in hundredths. */
+const WHOLE_UNIT_CURRENCIES = new Set([
+	"CLP",
+	"COP",
+	"CRC",
+	"HUF",
+	"ISK",
+	"IDR",
+	"JPY",
+	"KRW",
+	"PYG",
+	"TWD",
+	"VND",
+]);
+
+/** A budget in the account currency's smallest unit, as Meta wants it. */
+export function toMinorUnits(amount: number, currency: string): string {
+	const factor = WHOLE_UNIT_CURRENCIES.has(currency.toUpperCase()) ? 1 : 100;
+	return String(Math.round(amount * factor));
+}
+
+export type BoostTargeting = {
+	countries: string[];
+	ageMin: number;
+	ageMax: number;
+	genders: "all" | "female" | "male";
+	platforms: ("facebook" | "instagram")[];
+	advantage: boolean;
+};
+
+/**
+ * Meta's targeting spec. With Advantage+ audience on, ages and gender are
+ * suggestions: Meta takes a youngest age of 18–25 and no oldest age.
+ * Countries are always a hard limit.
+ */
+export function targetingSpec(
+	audience: BoostTargeting,
+): Record<string, unknown> {
+	const spec: Record<string, unknown> = {
+		geo_locations: { countries: audience.countries },
+		publisher_platforms: audience.platforms,
+		targeting_automation: { advantage_audience: audience.advantage ? 1 : 0 },
+	};
+	if (audience.genders !== "all") {
+		spec.genders = [audience.genders === "male" ? 1 : 2];
+	}
+	if (audience.advantage) {
+		spec.age_min = Math.min(25, Math.max(18, audience.ageMin));
+	} else {
+		spec.age_min = audience.ageMin;
+		spec.age_max = audience.ageMax;
+	}
+	return spec;
+}
+
+/**
+ * The story id ads need (`{page_id}_{post_id}`). Photo and text posts are
+ * stored that way already; a video is stored by its video id, so its post is
+ * looked up (Meta doesn't document one way to do this, so two are tried).
+ */
+async function storyIdFor(
+	postExternalId: string,
+	pageId: string,
+	token: string,
+): Promise<string> {
+	if (postExternalId.includes("_")) return postExternalId;
+	const direct = await graph<{ post_id?: string }>(`/${postExternalId}`, {
+		token,
+		params: { fields: "post_id" },
+	}).catch(() => null);
+	if (direct?.post_id) {
+		return direct.post_id.includes("_")
+			? direct.post_id
+			: `${pageId}_${direct.post_id}`;
+	}
+	const posts = await graph<{
+		data: {
+			id: string;
+			attachments?: { data?: { target?: { id?: string } }[] };
+		}[];
+	}>(`/${pageId}/posts`, {
+		token,
+		params: { fields: "id,attachments{target{id}}", limit: "50" },
+	});
+	const match = posts.data.find((post) =>
+		post.attachments?.data?.some((a) => a.target?.id === postExternalId),
+	);
+	if (!match) {
+		throw new MetaError(
+			"Couldn't find that video's post on the Page. Boost it from Meta Ads Manager.",
+			false,
+		);
+	}
+	return match.id;
+}
+
+export type BoostIds = {
+	campaignId?: string;
+	adSetId?: string;
+	creativeId?: string;
+	adId?: string;
+};
+
+/**
+ * Boosts a published post: a campaign, one ad set with the budget and
+ * audience, a creative that reuses the post, and an ad. Everything is made
+ * paused; the campaign is switched on last, so a failure part-way never
+ * spends. A failure removes the campaign it made.
+ */
+export async function createMetaBoost(input: {
+	accountId: string;
+	userToken: string;
+	name: string;
+	objective: "reach" | "engagement";
+	postTarget: "facebook" | "instagram";
+	postExternalId: string;
+	pageId: string;
+	instagramId: string | null;
+	dailyBudget: number;
+	currency: string;
+	startsAt: Date;
+	endsAt: Date;
+	audience: BoostTargeting;
+	onCreated?: (ids: BoostIds) => Promise<void>;
+}): Promise<Required<BoostIds> & { droppedInstagram: boolean }> {
+	const token = input.userToken;
+	const act = input.accountId;
+	const ids: BoostIds = {};
+	const record = async (part: BoostIds) => {
+		Object.assign(ids, part);
+		await input.onCreated?.({ ...ids });
+	};
+
+	try {
+		// Which post, and whether a Facebook post may also run on Instagram.
+		let creative: Record<string, string>;
+		let audience = input.audience;
+		let droppedInstagram = false;
+		if (input.postTarget === "instagram") {
+			if (!input.instagramId) {
+				throw new MetaError(
+					"No Instagram account is linked to the Page.",
+					false,
+				);
+			}
+			creative = {
+				object_id: input.pageId,
+				instagram_user_id: input.instagramId,
+				source_instagram_media_id: input.postExternalId,
+			};
+		} else {
+			const storyId = await storyIdFor(
+				input.postExternalId,
+				input.pageId,
+				token,
+			);
+			creative = { object_story_id: storyId };
+			if (audience.platforms.includes("instagram")) {
+				const check = await graph<{ is_instagram_eligible?: boolean }>(
+					`/${storyId}`,
+					{ token, params: { fields: "is_instagram_eligible" } },
+				).catch(() => ({ is_instagram_eligible: false }));
+				if (check.is_instagram_eligible && input.instagramId) {
+					creative.instagram_user_id = input.instagramId;
+				} else {
+					droppedInstagram = true;
+					audience = { ...audience, platforms: ["facebook"] };
+				}
+			}
+		}
+
+		const campaign = await graph<{ id: string }>(`/${act}/campaigns`, {
+			token,
+			method: "POST",
+			params: {
+				name: input.name,
+				objective:
+					input.objective === "reach"
+						? "OUTCOME_AWARENESS"
+						: "OUTCOME_ENGAGEMENT",
+				status: "PAUSED",
+				special_ad_categories: "[]",
+				is_adset_budget_sharing_enabled: "false",
+			},
+		});
+		await record({ campaignId: campaign.id });
+
+		const adSet = await graph<{ id: string }>(`/${act}/adsets`, {
+			token,
+			method: "POST",
+			params: {
+				name: input.name,
+				campaign_id: campaign.id,
+				status: "ACTIVE",
+				daily_budget: toMinorUnits(input.dailyBudget, input.currency),
+				billing_event: "IMPRESSIONS",
+				bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+				start_time: input.startsAt.toISOString(),
+				end_time: input.endsAt.toISOString(),
+				targeting: JSON.stringify(targetingSpec(audience)),
+				...(input.objective === "reach"
+					? {
+							optimization_goal: "REACH",
+							promoted_object: JSON.stringify({ page_id: input.pageId }),
+						}
+					: {
+							optimization_goal: "POST_ENGAGEMENT",
+							destination_type: "ON_POST",
+						}),
+			},
+		});
+		await record({ adSetId: adSet.id });
+
+		const made = await graph<{ id: string }>(`/${act}/adcreatives`, {
+			token,
+			method: "POST",
+			params: { name: input.name, ...creative },
+		});
+		await record({ creativeId: made.id });
+
+		const ad = await graph<{ id: string }>(`/${act}/ads`, {
+			token,
+			method: "POST",
+			params: {
+				name: input.name,
+				adset_id: adSet.id,
+				creative: JSON.stringify({ creative_id: made.id }),
+				status: "ACTIVE",
+			},
+		});
+		await record({ adId: ad.id });
+
+		await setMetaCampaignStatus({
+			campaignId: campaign.id,
+			userToken: token,
+			status: "ACTIVE",
+		});
+		return {
+			campaignId: campaign.id,
+			adSetId: adSet.id,
+			creativeId: made.id,
+			adId: ad.id,
+			droppedInstagram,
+		};
+	} catch (error) {
+		if (ids.campaignId) {
+			await graph(`/${ids.campaignId}`, {
+				token,
+				method: "POST",
+				params: { status: "DELETED" },
+			}).catch(() => {});
+		}
+		throw error;
+	}
+}
+
+export async function setMetaCampaignStatus(input: {
+	campaignId: string;
+	userToken: string;
+	status: "ACTIVE" | "PAUSED";
+}): Promise<void> {
+	await graph(`/${input.campaignId}`, {
+		token: input.userToken,
+		method: "POST",
+		params: { status: input.status },
+	});
+}
+
+/** The ad's delivery status, and Meta's reason when it rejected it. */
+export async function readMetaBoost(input: {
+	adId: string;
+	userToken: string;
+}): Promise<{ status: string; problem: string | null }> {
+	const ad = await graph<{
+		effective_status?: string;
+		ad_review_feedback?: { global?: Record<string, string> };
+		issues_info?: { error_message?: string; error_summary?: string }[];
+	}>(`/${input.adId}`, {
+		token: input.userToken,
+		params: { fields: "effective_status,ad_review_feedback,issues_info" },
+	});
+	const review = Object.values(ad.ad_review_feedback?.global ?? {})[0];
+	const issue = ad.issues_info?.[0];
+	return {
+		status: ad.effective_status ?? "UNKNOWN",
+		problem: review ?? issue?.error_summary ?? issue?.error_message ?? null,
+	};
 }

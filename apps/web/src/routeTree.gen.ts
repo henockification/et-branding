@@ -31,6 +31,7 @@ import { Route as ApiMediaItemIdRouteImport } from './routes/api/media/$itemId'
 import { Route as ApiPublicMediaTokenRouteImport } from './routes/api/public-media/$token'
 import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
 import { Route as ApiWebhooksMetaRouteImport } from './routes/api/webhooks/meta'
+import { Route as AuthedAdsOrgIdBoostRouteImport } from './routes/_authed/ads.$orgId_.boost'
 import { Route as AuthedContentOrgIdCommentsRouteImport } from './routes/_authed/content.$orgId_.comments'
 import { Route as AuthedContentOrgIdNewRouteImport } from './routes/_authed/content.$orgId_.new'
 import { Route as AuthedMarketingOrgIdIndexRouteImport } from './routes/_authed/marketing.$orgId.index'
@@ -160,6 +161,11 @@ const ApiWebhooksMetaRoute = ApiWebhooksMetaRouteImport.update({
   id: '/api/webhooks/meta',
   path: '/api/webhooks/meta',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthedAdsOrgIdBoostRoute = AuthedAdsOrgIdBoostRouteImport.update({
+  id: '/ads/$orgId_/boost',
+  path: '/ads/$orgId/boost',
+  getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedContentOrgIdCommentsRoute =
   AuthedContentOrgIdCommentsRouteImport.update({
@@ -293,6 +299,7 @@ export interface FileRoutesByFullPath {
   '/api/public-media/$token': typeof ApiPublicMediaTokenRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/webhooks/meta': typeof ApiWebhooksMetaRoute
+  '/ads/$orgId/boost': typeof AuthedAdsOrgIdBoostRoute
   '/content/$orgId/comments': typeof AuthedContentOrgIdCommentsRoute
   '/content/$orgId/new': typeof AuthedContentOrgIdNewRoute
   '/marketing/$orgId/$productId': typeof AuthedMarketingOrgIdProductIdRoute
@@ -335,6 +342,7 @@ export interface FileRoutesByTo {
   '/api/public-media/$token': typeof ApiPublicMediaTokenRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/webhooks/meta': typeof ApiWebhooksMetaRoute
+  '/ads/$orgId/boost': typeof AuthedAdsOrgIdBoostRoute
   '/content/$orgId/comments': typeof AuthedContentOrgIdCommentsRoute
   '/content/$orgId/new': typeof AuthedContentOrgIdNewRoute
   '/marketing/$orgId/$productId': typeof AuthedMarketingOrgIdProductIdRoute
@@ -379,6 +387,7 @@ export interface FileRoutesById {
   '/api/public-media/$token': typeof ApiPublicMediaTokenRoute
   '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/webhooks/meta': typeof ApiWebhooksMetaRoute
+  '/_authed/ads/$orgId_/boost': typeof AuthedAdsOrgIdBoostRoute
   '/_authed/content/$orgId_/comments': typeof AuthedContentOrgIdCommentsRoute
   '/_authed/content/$orgId_/new': typeof AuthedContentOrgIdNewRoute
   '/_authed/marketing/$orgId/$productId': typeof AuthedMarketingOrgIdProductIdRoute
@@ -423,6 +432,7 @@ export interface FileRouteTypes {
     | '/api/public-media/$token'
     | '/api/telegram/webhook'
     | '/api/webhooks/meta'
+    | '/ads/$orgId/boost'
     | '/content/$orgId/comments'
     | '/content/$orgId/new'
     | '/marketing/$orgId/$productId'
@@ -465,6 +475,7 @@ export interface FileRouteTypes {
     | '/api/public-media/$token'
     | '/api/telegram/webhook'
     | '/api/webhooks/meta'
+    | '/ads/$orgId/boost'
     | '/content/$orgId/comments'
     | '/content/$orgId/new'
     | '/marketing/$orgId/$productId'
@@ -508,6 +519,7 @@ export interface FileRouteTypes {
     | '/api/public-media/$token'
     | '/api/telegram/webhook'
     | '/api/webhooks/meta'
+    | '/_authed/ads/$orgId_/boost'
     | '/_authed/content/$orgId_/comments'
     | '/_authed/content/$orgId_/new'
     | '/_authed/marketing/$orgId/$productId'
@@ -716,6 +728,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWebhooksMetaRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authed/ads/$orgId_/boost': {
+      id: '/_authed/ads/$orgId_/boost'
+      path: '/ads/$orgId/boost'
+      fullPath: '/ads/$orgId/boost'
+      preLoaderRoute: typeof AuthedAdsOrgIdBoostRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/content/$orgId_/comments': {
       id: '/_authed/content/$orgId_/comments'
       path: '/content/$orgId/comments'
@@ -857,6 +876,7 @@ interface AuthedRouteChildren {
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedAdsOrgIdRoute: typeof AuthedAdsOrgIdRoute
   AuthedContentOrgIdRoute: typeof AuthedContentOrgIdRoute
+  AuthedAdsOrgIdBoostRoute: typeof AuthedAdsOrgIdBoostRoute
   AuthedContentOrgIdCommentsRoute: typeof AuthedContentOrgIdCommentsRoute
   AuthedContentOrgIdNewRoute: typeof AuthedContentOrgIdNewRoute
   AuthedMarketingOrgIdProductIdRoute: typeof AuthedMarketingOrgIdProductIdRoute
@@ -873,6 +893,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedAdsOrgIdRoute: AuthedAdsOrgIdRoute,
   AuthedContentOrgIdRoute: AuthedContentOrgIdRoute,
+  AuthedAdsOrgIdBoostRoute: AuthedAdsOrgIdBoostRoute,
   AuthedContentOrgIdCommentsRoute: AuthedContentOrgIdCommentsRoute,
   AuthedContentOrgIdNewRoute: AuthedContentOrgIdNewRoute,
   AuthedMarketingOrgIdProductIdRoute: AuthedMarketingOrgIdProductIdRoute,

@@ -160,29 +160,53 @@ export const refreshAds = createServerFn({ method: "POST" })
 		return { refreshed: true, reason: null };
 	});
 
+/**
+ * Changes some of the workspace's ad settings, keeping the rest. A null
+ * value removes the setting.
+ */
+async function patchAdSettings(
+	orgId: string,
+	patch: Record<string, string | number | null>,
+): Promise<void> {
+	const set = Object.fromEntries(
+		Object.entries(patch).filter(([, value]) => value !== null),
+	);
+	const unset = Object.keys(patch).filter((key) => patch[key] === null);
+	const ads = sql`(coalesce(${brandProfile.posting}->'ads', '{}'::jsonb) || ${JSON.stringify(set)}::jsonb) - ${sql.raw(`'{${unset.join(",")}}'::text[]`)}`;
+	const updated = await getDb()
+		.update(brandProfile)
+		.set({
+			posting: sql`jsonb_set(coalesce(${brandProfile.posting}, '{}'::jsonb), '{ads}', ${ads})`,
+			updatedAt: new Date(),
+		})
+		.where(eq(brandProfile.orgId, orgId))
+		.returning({ orgId: brandProfile.orgId });
+	if (updated.length === 0) fail("Set up the brand profile first.", 409);
+}
+
+const amount = z.number().int().min(0).max(100_000_000).nullable();
+
 /** What the brand's ads are for, and roughly how much it spends a month. */
 export const saveAdSettings = createServerFn({ method: "POST" })
 	.validator(
-		orgSchema.extend({
-			goal: z.enum(AD_GOALS),
-			monthlyBudget: z.number().int().min(0).max(100_000_000).nullable(),
-		}),
+		orgSchema.extend({ goal: z.enum(AD_GOALS), monthlyBudget: amount }),
 	)
 	.handler(async ({ data }) => {
 		await requireModule(data.orgId, "ads", "edit");
-		const ads = {
+		await patchAdSettings(data.orgId, {
 			goal: data.goal,
-			...(data.monthlyBudget ? { monthlyBudget: data.monthlyBudget } : {}),
-		};
-		const updated = await getDb()
-			.update(brandProfile)
-			.set({
-				posting: sql`coalesce(${brandProfile.posting}, '{}'::jsonb) || ${JSON.stringify({ ads })}::jsonb`,
-				updatedAt: new Date(),
-			})
-			.where(eq(brandProfile.orgId, data.orgId))
-			.returning({ orgId: brandProfile.orgId });
-		if (updated.length === 0) fail("Set up the brand profile first.", 409);
+			monthlyBudget: data.monthlyBudget || null,
+		});
+		return { saved: true };
+	});
+
+/** The most boosts may add up to in a month. Owners only: it is their money. */
+export const saveBoostCap = createServerFn({ method: "POST" })
+	.validator(orgSchema.extend({ boostCap: amount }))
+	.handler(async ({ data }) => {
+		await requireModule(data.orgId, "ads", "read");
+		await requireAccess(data.orgId, "manage");
+		await patchAdSettings(data.orgId, { boostCap: data.boostCap || null });
 		return { saved: true };
 	});
 
