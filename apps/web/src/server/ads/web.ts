@@ -19,7 +19,12 @@ import {
 } from "#/server/ads/accounts";
 import { type StoredAdvice, writeAdvice } from "#/server/ads/advice";
 import { buildAdsReport } from "#/server/ads/report";
-import { BACKFILL_DAYS, syncAdAccount } from "#/server/ads/sync";
+import {
+	BACKFILL_DAYS,
+	HISTORY_MONTHS,
+	readAdHistory,
+	syncAdAccount,
+} from "#/server/ads/sync";
 import { loadBrandKit } from "#/server/brand-kit-store";
 import { fail } from "#/server/errors";
 import { requireModule } from "#/server/modules";
@@ -97,6 +102,11 @@ export const fetchAds = createServerFn({ method: "GET" })
 						status: accountRow.status,
 						syncedAt: accountMeta?.syncedAt ?? null,
 						syncError: accountMeta?.syncError ?? null,
+						history: {
+							read: accountMeta?.history?.read ?? 0,
+							total: HISTORY_MONTHS,
+							error: accountMeta?.history?.error ?? null,
+						},
 						expiresAt: accountRow.expiresAt?.toISOString() ?? null,
 					}
 				: null,
@@ -136,9 +146,21 @@ export const chooseAdAccount = createServerFn({ method: "POST" })
 			expiresAt: user.expiresAt,
 		});
 		const outcome = await syncAdAccount(data.orgId, BACKFILL_DAYS);
+		// The newest history straight away; the rest daily or on request.
+		if (outcome.ok) await readAdHistory(data.orgId, 2);
 		return outcome.ok
 			? { connected: account.name, rows: outcome.rows }
 			: { connected: account.name, error: outcome.error };
+	});
+
+/** Reads two more months of older results, now. */
+export const readMoreAdHistory = createServerFn({ method: "POST" })
+	.validator(orgSchema)
+	.handler(async ({ data }) => {
+		await requireModule(data.orgId, "ads", "edit");
+		const outcome = await readAdHistory(data.orgId, 2);
+		if (outcome.error && outcome.readNow === 0) fail(outcome.error, 502);
+		return outcome;
 	});
 
 /** Reads the last week again, now. */

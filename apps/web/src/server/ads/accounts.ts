@@ -27,6 +27,17 @@ export type AdAccountMetadata = {
 	attemptedAt?: string;
 	/** Why the last read failed, in Meta's words. */
 	syncError?: string | null;
+	/** Reading older results, a month at a time; see `readAdHistory`. */
+	history?: AdHistoryProgress;
+};
+
+export type AdHistoryProgress = {
+	/** The first day kept per day; history is everything before it. */
+	until: string;
+	/** Months read so far, newest first, out of `HISTORY_MONTHS`. */
+	read: number;
+	/** Why the last month couldn't be read, if it couldn't. */
+	error?: string | null;
 };
 
 /** What syncing an account needs. */

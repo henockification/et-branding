@@ -360,6 +360,7 @@ export const fetchBoosts = createServerFn({ method: "GET" })
 							and(
 								eq(adInsight.orgId, data.orgId),
 								eq(adInsight.breakdown, "total"),
+								eq(adInsight.period, "day"),
 								inArray(adInsight.campaignId, campaignIds),
 							),
 						)

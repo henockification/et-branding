@@ -35,6 +35,7 @@ import {
 	askForAdvice,
 	chooseAdAccount,
 	fetchAds,
+	readMoreAdHistory,
 	refreshAds,
 	saveAdSettings,
 	saveBoostCap,
@@ -148,6 +149,7 @@ function Body({ orgId, data }: { orgId: string; data: Data }) {
 	return (
 		<div className="space-y-brand-6">
 			<AccountLine account={account} />
+			<HistoryLine orgId={orgId} data={data} />
 			<GoalPanel orgId={orgId} data={data} />
 			<BoostsPanel orgId={orgId} data={data} />
 			{!report || report.current.spend <= 0 ? (
@@ -315,6 +317,47 @@ function AccountLine({ account }: { account: NonNullable<Data["account"]> }) {
 				<span className="text-destructive">
 					{" "}
 					· Last update failed: {account.syncError}
+				</span>
+			) : null}
+		</p>
+	);
+}
+
+/** How much older history has been read, with a way to read more now. */
+function HistoryLine({ orgId, data }: { orgId: string; data: Data }) {
+	const refetch = useRefetch(orgId);
+	const more = useMutation({
+		mutationFn: () => readMoreAdHistory({ data: { orgId } }),
+		onSuccess: refetch,
+	});
+	const history = data.account?.history;
+	if (!history || !data.account?.syncedAt) return null;
+	if (history.read >= history.total) return null;
+	return (
+		<p className="flex flex-wrap items-center gap-2 type-caption text-muted-foreground">
+			<span>
+				Reading your ad history so Post Brain can learn from older ads:{" "}
+				{history.read} of {history.total} months. The rest comes in a month a
+				day.
+			</span>
+			{data.canEdit ? (
+				<Button
+					type="button"
+					size="sm"
+					variant="outline"
+					disabled={more.isPending}
+					onClick={() => more.mutate()}
+				>
+					{more.isPending ? "Reading…" : "Read 2 more months now"}
+				</Button>
+			) : null}
+			{more.error ? (
+				<span className="text-destructive" role="alert">
+					{more.error.message}
+				</span>
+			) : history.error ? (
+				<span className="text-destructive">
+					Last try failed: {history.error}
 				</span>
 			) : null}
 		</p>

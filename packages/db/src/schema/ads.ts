@@ -34,6 +34,14 @@ export const adBreakdown = pgEnum("ad_breakdown", [
 ]);
 
 /**
+ * How long a row's numbers cover. Recent results are kept per day; older
+ * history, read once when an account connects, is kept per month (or the
+ * part of a month before the daily rows begin), so a year of history stays
+ * small. The two never overlap.
+ */
+export const adPeriod = pgEnum("ad_period", ["day", "month"]);
+
+/**
  * One campaign's results for one day, whole or sliced by one dimension.
  *
  * Kept per day so any window can be summed, and re-written every sync for
@@ -58,7 +66,9 @@ export const adInsight = pgTable(
 		campaignName: text("campaign_name"),
 		/** The campaign's objective as the platform names it. */
 		objective: text("objective"),
+		/** The first day the row covers. */
 		day: date("day", { mode: "string" }).notNull(),
+		period: adPeriod("period").notNull().default("day"),
 		breakdown: adBreakdown("breakdown").notNull(),
 		/** The slice: `""` for total, `25-34|female`, `ET`, `instagram|reels`. */
 		key: text("key").notNull().default(""),
@@ -77,6 +87,7 @@ export const adInsight = pgTable(
 			t.accountId,
 			t.campaignId,
 			t.day,
+			t.period,
 			t.breakdown,
 			t.key,
 		),

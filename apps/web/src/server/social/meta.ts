@@ -580,6 +580,11 @@ export async function fetchAdInsights(input: {
 	since: string;
 	until: string;
 	maxExtraPages?: number;
+	/**
+	 * "day": one row per day (the default). "whole": one row for the whole
+	 * range, dated its first day, for reading history.
+	 */
+	per?: "day" | "whole";
 }): Promise<{ rows: AdInsightRow[]; truncated: boolean }> {
 	const fields = [
 		"campaign_id",
@@ -595,7 +600,7 @@ export async function fetchAdInsights(input: {
 	const batch = keys.map((breakdown) => {
 		const params = new URLSearchParams({
 			level: "campaign",
-			time_increment: "1",
+			time_increment: input.per === "whole" ? "all_days" : "1",
 			time_range: JSON.stringify({ since: input.since, until: input.until }),
 			fields,
 			limit: "500",

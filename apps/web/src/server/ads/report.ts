@@ -1,5 +1,15 @@
 import type { AdGoal } from "@et/core";
-import { adInsight, and, eq, getDb, gte, lte, type SQL, sql } from "@et/db";
+import {
+	adInsight,
+	and,
+	eq,
+	getDb,
+	gte,
+	inArray,
+	lte,
+	type SQL,
+	sql,
+} from "@et/db";
 
 const between = (column: typeof adInsight.day, from: string, to: string) =>
 	and(gte(column, from), lte(column, to));
@@ -71,6 +81,8 @@ export type AdsReport<G extends ReportGoal = AdGoal> = {
 	devices: Segment[];
 	campaigns: (Segment & { name: string })[];
 	daily: { day: string; spend: number; results: number }[];
+	/** How much the numbers stand on. */
+	coverage: { months: number; campaigns: number };
 };
 
 /** Below this, a segment is shown but never ranked or recommended. */
@@ -102,6 +114,13 @@ export async function buildAdsReport<G extends ReportGoal>(input: {
 	orgId: string;
 	goal: G;
 	days: number;
+	/**
+	 * Also count the monthly history read when the account connected. Off for
+	 * the Ads page, whose windows and trend are day by day.
+	 */
+	withHistory?: boolean;
+	/** Only campaigns with one of these objectives (Meta's names). */
+	objectives?: readonly string[];
 }): Promise<AdsReport<G>> {
 	const db = getDb();
 	const until = new Date();
@@ -118,9 +137,15 @@ export async function buildAdsReport<G extends ReportGoal>(input: {
 		clicks: sql<number>`sum(${adInsight.clicks})::float8`,
 		results: sql<number>`sum(${results})`,
 	};
-	const org = eq(adInsight.orgId, input.orgId);
+	const org = and(
+		eq(adInsight.orgId, input.orgId),
+		input.withHistory ? undefined : eq(adInsight.period, "day"),
+		input.objectives
+			? inArray(adInsight.objective, [...input.objectives])
+			: undefined,
+	);
 
-	const [slices, [previous], campaigns, daily] = await Promise.all([
+	const [slices, [previous], campaigns, daily, [coverage]] = await Promise.all([
 		db
 			.select({ breakdown: adInsight.breakdown, key: adInsight.key, ...sums })
 			.from(adInsight)
@@ -155,6 +180,20 @@ export async function buildAdsReport<G extends ReportGoal>(input: {
 			.where(and(org, window, eq(adInsight.breakdown, "total")))
 			.groupBy(adInsight.day)
 			.orderBy(adInsight.day),
+		db
+			.select({
+				months: sql<number>`count(distinct date_trunc('month', ${adInsight.day}))::int`,
+				campaigns: sql<number>`count(distinct ${adInsight.campaignId})::int`,
+			})
+			.from(adInsight)
+			.where(
+				and(
+					org,
+					window,
+					eq(adInsight.breakdown, "total"),
+					sql`${adInsight.spend} > 0`,
+				),
+			),
 	]);
 
 	const totalRow = slices.find((row) => row.breakdown === "total");
@@ -196,6 +235,10 @@ export async function buildAdsReport<G extends ReportGoal>(input: {
 			spend: Number(row.spend ?? 0),
 			results: Number(row.results ?? 0),
 		})),
+		coverage: {
+			months: Number(coverage?.months ?? 0),
+			campaigns: Number(coverage?.campaigns ?? 0),
+		},
 	};
 }
 

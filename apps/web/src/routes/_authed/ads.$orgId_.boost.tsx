@@ -57,6 +57,19 @@ function resultWords(table: SmartTable, low: number, high: number): string {
 	return `about ${about(low)}–${about(high)} likes, comments and shares`;
 }
 
+function sourceWords(
+	source: NonNullable<Suggestion["source"]>,
+	table: SmartTable,
+): string {
+	const months = `${source.months} ${source.months === 1 ? "month" : "months"}`;
+	const campaigns = `${source.campaigns} ${source.campaigns === 1 ? "campaign" : "campaigns"}`;
+	const aim =
+		table.unit === "1,000 views" ? "reaching people" : "likes and comments";
+	return source.sameAim
+		? `Costs from ${months} of your ads: ${campaigns} that also aimed for ${aim}.`
+		: `Costs from ${months} of your ads, all ${campaigns}: too few aimed for ${aim} to compare on their own.`;
+}
+
 function costWords(table: SmartTable, cost: number): string {
 	return `${money(cost, table.currency)} per ${table.unit}`;
 }
@@ -715,6 +728,11 @@ function SmartWhy({
 						</li>
 					))}
 				</ul>
+			) : null}
+			{suggestion.source ? (
+				<p className="type-caption text-muted-foreground">
+					{sourceWords(suggestion.source, suggestion.table)}
+				</p>
 			) : null}
 			{suggestion.thin ? (
 				<p className="flex flex-wrap items-center gap-2 text-muted-foreground">

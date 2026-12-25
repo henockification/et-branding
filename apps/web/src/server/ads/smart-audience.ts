@@ -15,7 +15,11 @@ import type { SmartSegment, SmartTable } from "#/lib/boost-smart";
 import { loadAdAccount } from "#/server/ads/accounts";
 import type { StoredAdvice } from "#/server/ads/advice";
 import { suggestAudience } from "#/server/ads/boosts";
-import { buildAdsReport, type Segment } from "#/server/ads/report";
+import {
+	type AdsReport,
+	buildAdsReport,
+	type Segment,
+} from "#/server/ads/report";
 import { loadMetaChannel } from "#/server/social/channels";
 import { loadBrandContext } from "#/server/telegram/context";
 
@@ -28,8 +32,12 @@ import { loadBrandContext } from "#/server/telegram/context";
  * If it fails, the form still gets the weekly plan's audience.
  */
 
-/** A longer look back than the weekly plan: more data per group. */
-const DAYS = 90;
+/**
+ * A year back, history included: the more past results per group, the
+ * fairer the comparison. (A little over a year, so the oldest month of
+ * history, which starts about 13 months ago, counts.)
+ */
+const DAYS = 400;
 /** Fewer comparable age groups than this and the data is called thin. */
 const THIN_GROUPS = 2;
 const THIN_RESULTS = 20;
@@ -44,6 +52,35 @@ export type SmartEvidence = {
 	vsAverage: number | null;
 };
 
+/**
+ * Meta campaign objectives that aimed for the same thing as a boost, old
+ * names and new. Their costs compare fairly; a campaign that bought link
+ * clicks would make likes look expensive.
+ */
+const SAME_AIM = {
+	engagement: [
+		"OUTCOME_ENGAGEMENT",
+		"POST_ENGAGEMENT",
+		"PAGE_LIKES",
+		"EVENT_RESPONSES",
+		"VIDEO_VIEWS",
+	],
+	reach: ["OUTCOME_AWARENESS", "REACH", "BRAND_AWARENESS", "VIDEO_VIEWS"],
+} as const;
+
+/** Where the costs come from, for "Why this audience". */
+export type SmartSource = {
+	months: number;
+	campaigns: number;
+	/** Only campaigns with the same aim, or all (too few with it). */
+	sameAim: boolean;
+};
+
+function isThin(report: AdsReport<"reach" | "engagement">): boolean {
+	const groups = report.audience.filter((s) => s.enoughData).length;
+	return groups < THIN_GROUPS || report.current.results < THIN_RESULTS;
+}
+
 export type SmartSuggestion = {
 	audience: BoostAudience;
 	why: string;
@@ -52,6 +89,8 @@ export type SmartSuggestion = {
 	evidence: SmartEvidence[];
 	/** Too little past data to lean on: a short test run is wiser. */
 	thin: boolean;
+	/** Null when there are no past ad results at all. */
+	source: SmartSource | null;
 	table: SmartTable;
 };
 
@@ -62,7 +101,7 @@ export async function smartAudience(input: {
 	objective: "reach" | "engagement";
 }): Promise<SmartSuggestion | null> {
 	const db = getDb();
-	const [account, channel, [post], [latest], report, loaded] =
+	const [account, channel, [post], [latest], sameAim, loaded] =
 		await Promise.all([
 			loadAdAccount(input.orgId),
 			loadMetaChannel(input.orgId),
@@ -91,10 +130,36 @@ export async function smartAudience(input: {
 				orgId: input.orgId,
 				goal: input.objective === "reach" ? "reach" : "engagement",
 				days: DAYS,
+				withHistory: true,
+				objectives: SAME_AIM[input.objective],
 			}),
 			loadBrandContext(input.orgId),
 		]);
 	if (!account || !post) return null;
+
+	// Campaigns with the same aim first; all campaigns when they're too few.
+	let report: AdsReport<"reach" | "engagement"> = sameAim;
+	let usedSameAim = true;
+	if (isThin(sameAim)) {
+		const all = await buildAdsReport({
+			orgId: input.orgId,
+			goal: sameAim.goal,
+			days: DAYS,
+			withHistory: true,
+		});
+		if (all.current.results > sameAim.current.results) {
+			report = all;
+			usedSameAim = false;
+		}
+	}
+	const source: SmartSource | null =
+		report.current.spend > 0
+			? {
+					months: report.coverage.months,
+					campaigns: report.coverage.campaigns,
+					sameAim: usedSameAim,
+				}
+			: null;
 
 	const currency = account.metadata.currency;
 	const unit = input.objective === "reach" ? "1,000 views" : "engagement";
@@ -155,9 +220,7 @@ export async function smartAudience(input: {
 			costPerResult: row.segment.costPerResult,
 			share: row.segment.share,
 		}));
-	const thin =
-		comparable.filter((s) => s.kind === "audience").length < THIN_GROUPS ||
-		report.current.results < THIN_RESULTS;
+	const thin = isThin(report);
 	const defaultCountries = report.countries
 		.map((s) => s.key.toUpperCase())
 		.filter((code) => /^[A-Z]{2}$/.test(code))
@@ -194,6 +257,7 @@ export async function smartAudience(input: {
 			basis: from,
 			evidence: [],
 			thin,
+			source,
 			table,
 		};
 	};
@@ -254,6 +318,7 @@ export async function smartAudience(input: {
 			basis: thin && pick.basis === "results" ? "both" : pick.basis,
 			evidence: evidenceFor(pick.evidenceIds),
 			thin,
+			source,
 			table,
 		};
 	} catch (error) {
